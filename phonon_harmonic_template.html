@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harmonic phonons</title>
+<style>
+:root { --bg:#fbfbfa; --surface:#ffffff; --text:#1f1f1e; --muted:#6b6a66; --grid:#e3e2dd;
+        --s0:#6b6a66; --s1:#2563eb; --s2:#c2410c; --s3:#15803d; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1a1a19; --surface:#232322; --text:#ececea; --muted:#a3a29d; --grid:#3a3a38;
+        --s0:#a3a29d; --s1:#60a5fa; --s2:#fb923c; --s3:#4ade80; } }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui, -apple-system, "Hiragino Sans", sans-serif; }
+main { max-width:1100px; margin:0 auto; padding:20px 16px 40px; }
+h1 { font-size:20px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 14px; font-size:12px; word-break:break-all; }
+.controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:10px; font-size:13px; }
+select, input { font:inherit; }
+.card { background:var(--surface); border:1px solid var(--grid); border-radius:10px; padding:10px; margin-bottom:14px; }
+canvas { display:block; width:100%; }
+.hint { color:var(--muted); font-size:12px; margin:4px 0 0; }
+.ph label { margin-right:12px; white-space:nowrap; }
+.sw { display:inline-block; width:16px; height:3px; vertical-align:middle; margin:0 4px 0 2px; }
+</style></head><body><main>
+<h1>0 K 調和近似のフォノン分散</h1>
+<p class="sub" id="sub"></p>
+<div class="controls">
+  <label>経路 <select id="path"></select></label>
+  <label>単位 <select id="unit"><option value="thz">THz</option><option value="mev">meV</option><option value="ev">eV</option><option value="cm">cm⁻¹</option></select></label>
+  <label>背景 <select id="bg"></select></label>
+</div>
+<div class="controls ph" id="phs"></div>
+<div class="card"><canvas id="cv" height="560"></canvas>
+<p class="hint">負の値 = 虚数振動数 (その変位で構造が不安定)。背景は 150 K の MD から求めた SED (全成分，対数で 3 桁)。q は擬立方晶の (h,k,l)，Mxy = (½,½,0)，Myz = (0,½,½)，R = (½,½,½)。</p></div>
+<script>
+const D = __DATA__;
+document.getElementById("sub").textContent = D.meta;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const pathSel = document.getElementById("path"), bgSel = document.getElementById("bg");
+D.paths.forEach((p, i) => pathSel.add(new Option(p.name.replace(/G/g, "Γ").replace(/-/g, "–"), i)));
+const shown = {};
+const phBox = document.getElementById("phs");
+D.phases.forEach((ph, i) => {
+  shown[ph] = true;
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="checkbox" checked data-ph="${ph}"><span class="sw" style="background:var(--s${i % 4})"></span>${D.names[ph]}`;
+  phBox.appendChild(l);
+});
+phBox.addEventListener("change", e => { shown[e.target.dataset.ph] = e.target.checked; draw(); });
+function fillBg() {
+  const P = D.paths[+pathSel.value], cur = bgSel.value; bgSel.innerHTML = "";
+  bgSel.add(new Option("なし", -1));
+  P.sed.forEach((s, i) => bgSel.add(new Option(`SED 150 K (${s.label.replace("Rb", "Rb ")})`, i)));
+  bgSel.value = [...bgSel.options].some(o => o.value === cur) ? cur : -1;
+}
+const UNIT = { thz: [1, "THz"], mev: [4.135667, "meV"], ev: [0.004135667, "eV"], cm: [33.35641, "cm⁻¹"] };
+const STOPS = [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+function cmap(u) {
+  u = Math.min(1, Math.max(0, u)) * (STOPS.length - 1);
+  const i = Math.min(STOPS.length - 2, Math.floor(u)), t = u - i, a = STOPS[i], b = STOPS[i + 1];
+  return `rgb(${a.map((c, k) => Math.round(c + (b[k] - c) * t)).join(",")})`;
+}
+function ticksFor(lo, hi, n) {
+  const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const st = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => (hi - lo) / s <= n);
+  const out = []; for (let t = Math.ceil(lo / st - 1e-9) * st; t <= hi + 1e-9; t += st) out.push(+t.toPrecision(10)); return out;
+}
+function setup(cv) {
+  if (!cv.dataset.h) cv.dataset.h = cv.getAttribute("height");
+  const r = window.devicePixelRatio || 1, w = cv.clientWidth, h = +cv.dataset.h;
+  cv.width = w * r; cv.height = h * r; cv.style.height = h + "px";
+  const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, h];
+}
+function draw() {
+  const P = D.paths[+pathSel.value], [u, ul] = UNIT[document.getElementById("unit").value];
+  const cv = document.getElementById("cv"), [g, W, H] = setup(cv);
+  const M = { l: 64, r: 16, t: 10, b: 30 }, pw = W - M.l - M.r, ph = H - M.t - M.b;
+  const xmax = P.x[P.x.length - 1];
+  let lo = 0, hi = 0;
+  D.phases.forEach(k => { if (shown[k]) P.bands[k].forEach(b => b.forEach(v => { lo = Math.min(lo, v); hi = Math.max(hi, v); })); });
+  const bi = +bgSel.value, S = bi >= 0 ? P.sed[bi] : null;
+  if (S) hi = Math.max(hi, Math.min(S.f[S.f.length - 1], hi * 1.05));
+  hi = hi * 1.04 + 0.2; lo = lo < 0 ? lo * 1.08 - 0.2 : 0;
+  const X = v => M.l + v / xmax * pw, Y = v => M.t + ph - (v - lo) / (hi - lo) * ph;
+  g.fillStyle = css("--surface"); g.fillRect(0, 0, W, H);
+  if (S) {
+    let vmax = 0; S.S.forEach(c => c.forEach((v, k) => { if (k > 0 && v > vmax) vmax = v; }));
+    const dec = 3, vmin = vmax * 1e-3, df = S.f[1] - S.f[0], nq = S.x.length;
+    for (let i = 0; i < nq; i++) {
+      const x0 = X(i === 0 ? 0 : (S.x[i - 1] + S.x[i]) / 2), x1 = X(i === nq - 1 ? xmax : (S.x[i] + S.x[i + 1]) / 2);
+      for (let k = 0; k < S.f.length; k++) {
+        if (S.f[k] > hi) break;
+        g.fillStyle = cmap((Math.log10(Math.max(S.S[i][k], vmin)) - Math.log10(vmin)) / dec);
+        g.fillRect(x0, Y(S.f[k] + df / 2), x1 - x0 + 0.5, Y(S.f[k] - df / 2) - Y(S.f[k] + df / 2) + 0.5);
+      }
+    }
+  }
+  g.strokeStyle = S ? "rgba(255,255,255,.5)" : css("--grid"); g.lineWidth = 1;
+  g.fillStyle = css("--muted"); g.font = "12px system-ui"; g.textAlign = "right";
+  ticksFor(lo * u, hi * u, Math.max(4, Math.floor(ph / 50))).forEach(t => {
+    const y = Y(t / u); g.beginPath(); g.moveTo(M.l, y); g.lineTo(M.l + pw, y); g.stroke(); g.fillText(t, M.l - 6, y + 4);
+  });
+  g.textAlign = "center";
+  P.ticks.forEach(([t, l]) => { g.beginPath(); g.moveTo(X(t), M.t); g.lineTo(X(t), M.t + ph); g.stroke(); g.fillText(l, X(t), H - 10); });
+  g.save(); g.translate(16, M.t + ph / 2); g.rotate(-Math.PI / 2); g.fillText(`振動数 (${ul})`, 0, 0); g.restore();
+  g.setLineDash([3, 3]); g.strokeStyle = css("--muted"); g.beginPath(); g.moveTo(M.l, Y(0)); g.lineTo(M.l + pw, Y(0)); g.stroke(); g.setLineDash([]);
+  g.save(); g.beginPath(); g.rect(M.l, M.t, pw, ph); g.clip();
+  D.phases.forEach((k, pi) => {
+    if (!shown[k]) return;
+    g.strokeStyle = S ? "#ffffff" : css(`--s${pi % 4}`); g.lineWidth = S ? 1.6 : 1.4;
+    if (S && pi % 4 !== 0) { g.strokeStyle = ["#ffffff", "#93c5fd", "#fdba74", "#86efac"][pi % 4]; }
+    P.bands[k].forEach(b => {
+      g.beginPath();
+      b.forEach((v, i) => { const x = X(P.x[i]), y = Y(v); (i === 0 || P.seg[i] !== P.seg[i - 1]) ? g.moveTo(x, y) : g.lineTo(x, y); });
+      g.stroke();
+    });
+  });
+  g.restore();
+}
+pathSel.addEventListener("change", () => { fillBg(); draw(); });
+["unit", "bg"].forEach(id => document.getElementById(id).addEventListener("change", draw));
+window.addEventListener("resize", draw);
+fillBg(); draw();
+</script></main></body></html>

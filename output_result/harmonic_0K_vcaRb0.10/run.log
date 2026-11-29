@@ -1,0 +1,25 @@
+== cubic (立方晶 Pm-3m)
+  output_result/harmonic_0K_vcaRb0.10/cubic/cell.txt を再利用
+  参照構造の残留力 max|F| = 9.55e-14 eV/Å
+  有限変位 30 回 (80 s)
+  音響総和則の破れ (補正前) max|ΣΦ| = 3.56e-05 Ha/Bohr²
+  仮想結晶 (質量のみ): x_Rb = 0.100，A サイトの質量 43.735 u
+  Gonze 法: Λ = 0.30 Bohr⁻¹，G ベクトル 123 個，max|Φ_dd| / max|Φ| = 0.067
+[cubic] a = 3.9841, 3.9841, 3.9841 Å，Γ (区間 Γ→X 方向) の振動数 (THz): -5.78 -5.78 -0.00 0.00 0.00 5.20 5.37 5.37 7.34 7.34 7.34 11.77 14.50 14.50 22.74
+== rhombo (菱面体晶 R3m (P∥[111]))
+  output_result/harmonic_0K_vcaRb0.10/rhombo/cell.txt を再利用
+  参照構造の残留力 max|F| = 1.14e-04 eV/Å
+  有限変位 30 回 (46 s)
+  音響総和則の破れ (補正前) max|ΣΦ| = 2.62e-05 Ha/Bohr²
+  仮想結晶 (質量のみ): x_Rb = 0.100，A サイトの質量 43.735 u
+  Gonze 法: Λ = 0.30 Bohr⁻¹，G ベクトル 147 個，max|Φ_dd| / max|Φ| = 0.054
+[ Info: phonon: Ewald α = 0.1635 (auto), PME grid (48, 48, 48); estimated RMS force error 0.000304 Ha/Bohr (real 0.000124, reciprocal 0.000277) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+[ Info: phonon: Ewald α = 0.1629 (auto), PME grid (48, 48, 48); estimated RMS force error 0.000306 Ha/Bohr (real 0.000132, reciprocal 0.000276) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+[rhombo] a = 4.0034, 4.0030, 4.0029 Å，Γ (区間 Γ→X 方向) の振動数 (THz): -0.00 -0.00 -0.00 5.19 5.19 5.22 6.14 6.98 7.29 7.99 7.99 11.91 15.36 16.47 23.24
+wrote output_result/harmonic_0K_vcaRb0.10/harmonic.html

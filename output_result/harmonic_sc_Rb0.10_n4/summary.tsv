@@ -1,0 +1,8 @@
+# f_* = lowest mode with unfolded weight > 0.1 on that q-star (THz, negative = imaginary); eps0 only when no unstable mode
+phase	seed	x_actual	a_pc	n_unstable	f_G	f_X	f_M	f_R	eps0_111	eps0_perp
+cubic	1	0.0938	3.98821	48	-5.9618	-4.3922	-3.2728	4.3626	NaN	NaN
+rhombo	1	0.0938	4.00807	0	5.3769	3.3215	3.8111	4.1136	28.723	46.059
+cubic	2	0.0938	3.98820	48	-5.9617	-4.3695	-3.2536	4.3416	NaN	NaN
+rhombo	2	0.0938	4.00807	0	5.3755	3.3304	3.8181	4.0935	28.713	46.053
+cubic	3	0.0938	3.98821	48	-5.9622	-4.3694	-3.2550	4.3459	NaN	NaN
+rhombo	3	0.0938	4.00817	0	5.2918	3.3304	3.7376	4.0921	28.731	46.119
