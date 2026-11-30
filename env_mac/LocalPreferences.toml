@@ -1,0 +1,9 @@
+[MPIPreferences]
+__clear__ = ["mpiexec", "cclibs", "libmpi", "preloads_env_switch", "abi"]
+_format = "1.0"
+binary = "MPICH_jll"
+preloads = []
+
+[FMD]
+debug = false
+precision = "Float64"
