@@ -1,6 +1,6 @@
 # 誘電関数 ε(ω) を MD の全双極子の揺らぎから計算する（古典揺動散逸定理，tin-foil 境界）．
 #
-#   julia -t 4 --project=env_mac dielectric.jl output_result/out_nve_150K_phonon
+#   julia -t 4 --project=env_mac dielectric.jl output_result/out_nve_150K_phonon_Rb0.10
 #   julia -t 4 --project=env_mac dielectric.jl <dir> --einf auto --maxlag-ps 5 --fmax 30
 #
 # 定義（ガウス単位．M = Σ q_c r_c + q_s r_s は殻変位による電子分極も含む全双極子）

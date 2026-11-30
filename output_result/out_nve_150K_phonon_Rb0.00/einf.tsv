@@ -1,0 +1,7 @@
+# clamped-ion (electronic) dielectric tensor from FMD.linear_response! on step_10.xyz
+# xx yy zz yz xz xy
+6.061852 5.619867 5.623439 -0.125361 -0.018221 -0.017724
+# Z*_K (xx,yy,zz mean of 512)	1.1107	1.1450	1.1437
+# Z*_Nb (xx,yy,zz mean of 512)	8.6121	7.7087	7.7174
+# Z*_O (xx,yy,zz mean of 1536)	-3.2409	-2.9512	-2.9537
+# acoustic sum rule max |Σ Z*| = 1.97e-05

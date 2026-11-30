@@ -10,7 +10,7 @@
 NVE 側では initial_temperature = 0 にすること（> 0 だと速度が乱数で上書きされる）．
 
 使い方（KNbO フォルダで）:
-    python3 make_nve_input.py output_result/out_150K_0GPa_relax --avg-from 20000 -o input_nve_150K.xyz
+    python3 make_nve_input.py output_result/out_150K_0GPa_relax_Rb0.10 --avg-from 20000 -o input_nve_150K.xyz
       → step_<最終>.xyz の位置・速度 + step 20001..最終 の平均セル
     --frame 30000 で別のフレーム，--avg-to で平均区間の終端を指定
 

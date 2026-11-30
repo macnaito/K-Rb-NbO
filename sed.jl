@@ -1,6 +1,6 @@
 # フォノンのスペクトルエネルギー密度 (SED) を NVE トラジェクトリ (step_<n>.xyz) から計算する．
 #
-#   julia -t 4 --project=env_mac sed.jl output_result/out_nve_150K_phonon
+#   julia -t 4 --project=env_mac sed.jl output_result/out_nve_150K_phonon_Rb0.10
 #   julia -t 4 --project=env_mac sed.jl <dir> --path G-X-Mxy-G-R-X --fmax 30 --dt-fs 0.5
 #
 # 定義 (擬立方 ABO₃ の n×n×n スーパーセル; 副格子 s = A, Nb, O(½½0), O(½0½), O(0½½))

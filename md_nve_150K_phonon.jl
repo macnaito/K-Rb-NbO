@@ -1,7 +1,7 @@
 # フォノン分散 (SED) 用の NVE-MD．(K,Rb)NbO₃ 8×8×8 (2,560 原子)，150 K．
-# 入力 input_nve_150K.xyz = 150 K・0 GPa の NPT (CSVR + MTTK, 20 ps; output_result/out_150K_0GPa_relax) の
+# 入力 input_nve_150K.xyz = 150 K・0 GPa の NPT (CSVR + MTTK, 20 ps; output_result/out_150K_0GPa_relax_Rb0.10) の
 #   step_40000.xyz の位置・速度・シェル変位 + 後半 10 ps (step 20001–40000) の平均セル
-#   (python3 make_nve_input.py output_result/out_150K_0GPa_relax --avg-from 20000 -o input_nve_150K.xyz)
+#   (python3 make_nve_input.py output_result/out_150K_0GPa_relax_Rb0.10 --avg-from 20000 -o input_nve_150K.xyz)
 #   Mac:  julia -t 4 --project=env_mac md_nve_150K_phonon.jl
 #
 # サンプリング: 5 fs ごと (ナイキスト 100 THz ≫ 最高フォノン振動数 ~25 THz)，10 ps (周波数分解能 0.1 THz)．
@@ -15,7 +15,7 @@ fs = 1.0/UNITS[:fs]
 
 params = (;
      pot...,
-     output_dir = "output_result/out_nve_150K_phonon",
+     output_dir = "output_result/out_nve_150K_phonon_Rb0.10",
      input = "input_nve_150K.xyz",
      backend = Sys.isapple() ? :cpu : :cuda,   # Mac には CUDA GPU が無いので :cpu
      pme_meshsize = 1.0,
