@@ -1,5 +1,6 @@
 # phonon_harmonic.jl のテスト．リポジトリ直下で
 #   julia --project=<FMD の入った環境> test/test_phonon_harmonic.jl
+#   (Mac: julia -t 4 --project=env_mac test/test_phonon_harmonic.jl)
 # 小さいスーパーセル (n = 2, 3) で，理論的に成り立つべき等式・等価性を確かめる．
 using Test
 using LinearAlgebra
