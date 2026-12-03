@@ -147,6 +147,39 @@ const HCOM2 = [[0, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [0, 0, 0.5], [0.5, 0.5, 0], 
                         freqs(t.gz, t.img, [0, 0, 0]; qdir = [1, 0, 0], mode = "gonze"); atol = 1e-2)
     end
 
+    # ---- 対称性の低い構造 (未緩和): Z* が非対称・τ が ½ 格子点からずれる → cdd の位相の符号・Z* の添字・4π/Ω を検出できる
+    @testset "対称性の低い構造 (n = 2): Gonze の q+G 周期性と Lyddane–Sachs–Teller" begin
+        L = [3.97 0 0; 0 4.0 0.03; 0 0.03 4.0]
+        f = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 -1.2 -0.6; -0.9 -0.3 0.8]
+        t = make_fc(L, f, 2, "lowsym")
+        Z = t.fc.Z
+        @test maximum(maximum(abs, Z[κ, :, :] - Z[κ, :, :]') for κ in 1:5) > 1e-2   # 非対称 (テストが転置を見分けられる)
+        for h in ([0.17, 0.31, -0.08], [0.05, 0.02, 0.0]), G in ([1, 0, 0], [0, -1, 1], [1, 1, 1])
+            @test freqs(t.gz, t.img, h; mode = "gonze") ≈ freqs(t.gz, t.img, h .+ G; mode = "gonze") atol = 1e-6
+        end
+        # LST: Π_opt ω_LO²(q̂) / Π_opt ω_TO² = q̂·ε₀·q̂ / q̂·ε∞·q̂．ε₀ は Γ の TO 固有ベクトル・Z*・質量から独立に組む
+        m = t.fc.masses[1:5]; N = size(t.fc.R, 1)
+        D = zeros(15, 15)
+        for κ in 1:5, j in 1:N, α in 1:3, β in 1:3
+            κ2 = (j - 1) % 5 + 1
+            D[3(κ-1)+α, 3(κ2-1)+β] += t.fc.Φ[κ, α, j, β] / sqrt(m[κ] * m[κ2])
+        end
+        λ, U = eigen(Symmetric((D + D') / 2))
+        opt = sortperm(abs.(λ))[4:end]                       # 音響 3 本を除く
+        Ω = abs(det(t.fc.Lsup)) / t.fc.ncell
+        S = [sum(Z[κ, α, β] * U[3(κ-1)+β, mm] / sqrt(m[κ]) for κ in 1:5, β in 1:3) for α in 1:3, mm in opt]   # P_α = Z_αβ u_β
+        ε0 = t.fc.einf + 4π / Ω * sum(S[:, i] * S[:, i]' / λ[opt[i]] for i in eachindex(opt))
+        λf(fv) = sign.(fv) .* (fv ./ THZ) .^ 2
+        for d in ([1.0, 0, 0], [0, 1.0, 1.0], [1.0, -0.4, 0.7])
+            q = normalize(d)
+            fLO = freqs(t.gz, t.img, [0, 0, 0]; qdir = inv(t.fc.Lsup ./ 2) \ q, mode = "gonze")   # h ∝ Lp·q̂ → qc ∥ q̂
+            fTO = freqs(t.gz, t.img, [0, 0, 0]; mode = "gonze")
+            lo = λf(fLO); to = λf(fTO)
+            r = prod(lo[sortperm(abs.(lo))[4:end]]) / prod(to[sortperm(abs.(to))[4:end]])
+            @test r ≈ dot(q, ε0 * q) / dot(q, t.fc.einf * q) rtol = 1e-6
+        end
+    end
+
     @testset "main: 立方晶 n = 2 を最後まで (tsv, html, plot_dispersion.py)" begin
         out = joinpath(TMP, "main")
         main(["--phases", "cubic", "--n", "2", "--out", out])

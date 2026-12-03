@@ -44,12 +44,14 @@ function parse_cli(args)
     i = 1
     while i <= length(args)
         k = replace(args[i], "--" => ""); haskey(o, k) || error("unknown option $(args[i])")
+        i < length(args) || error("option $(args[i]) needs a value")
         o[k] = args[i+1]; i += 2
     end
     r = (; phases = split(o["phases"], ","), n = parse(Int, o["n"]), delta = parse(Float64, o["delta"]),
          out = o["out"], pot = o["pot"], a0 = parse(Float64, o["a0"]), reuse = split(o["reuse"], ","), nac = o["nac"],
          xrb = parse(Float64, o["xrb"]), relax_only = parse(Bool, o["relax-only"]))
     for ph in r.phases; haskey(PHASES, ph) || error("unknown phase '$ph' (cubic, tetra, ortho, rhombo)"); end
+    for ph in r.reuse; isempty(ph) || haskey(PHASES, ph) || error("--reuse: unknown phase '$ph'"); end
     r.nac in ("gonze", "wang", "false") || error("--nac must be gonze, wang or false (got '$(r.nac)')")
     r.n >= 2 || error("--n must be ≥ 2 (got $(r.n))")
     r.delta > 0 || error("--delta must be > 0 (got $(r.delta))")
@@ -165,7 +167,7 @@ function relax_phase(ph, o, pot, dir)
         p = (; base_params(pot, rdir)..., input = xyz, cell_dof = cell_dof,
              target_stress = zeros(6), stol = 2e-7, ftol = 2e-5, cgtol = 1e-7, maxsteps = maxsteps,
              output_interval = 10^6)
-        atoms, conv = with_logger(Logging.ConsoleLogger(stderr, Logging.Error)) do
+        atoms, conv = with_logger(Logging.ConsoleLogger(stderr, Logging.Warn)) do   # 警告 (CG 未収束など) は見せる
             FMD.Apps.relax!(atoms, p)
         end
         l = split(last(filter(!isempty, readlines(joinpath(rdir, "log.txt")))))
@@ -278,7 +280,12 @@ function force_constants(latp, frac, o, pot, dir)
     getF() = (F = zeros(N, 3); F[Array(atoms.arrays[:id]), :] .= Array(atoms.arrays[:forces]); F)
     FMD.Apps.evaluate_forces!(atoms, fs, p)
     F0 = getF()
-    sd0 = copy(atoms.arrays[:shelldisp]); pos0 = copy(atoms.arrays[:pos])
+    # 参照の分率座標とシェル変位を id 順で持つ (rebuild_lists! が cell list を作り直すと行が並べ替わりうるので，
+    # 戻すときは毎回その時点の id で引く)
+    pos0 = zeros(N, 3); sd0 = zeros(N, 3)
+    pos0[Array(atoms.arrays[:id]), :] .= Array(atoms.arrays[:pos])
+    sd0[Array(atoms.arrays[:id]), :] .= Array(atoms.arrays[:shelldisp])
+    restore!() = (ids = Array(atoms.arrays[:id]); atoms.arrays[:pos] .= pos0[ids, :]; atoms.arrays[:shelldisp] .= sd0[ids, :])
     @printf("  参照構造の残留力 max|F| = %.2e eV/Å\n", maximum(abs, F0) * UNITS[:eV] / BOHR); flush(stdout)
     masses = zeros(N); masses[Array(atoms.arrays[:id])] .= Array(atoms.arrays[:masses])
     δ = o.delta / BOHR
@@ -286,7 +293,7 @@ function force_constants(latp, frac, o, pot, dir)
     t = time()
     for κ in 1:5, α in 1:3
         Fpm = map((+1, -1)) do sgn
-            atoms.arrays[:pos] .= pos0; atoms.arrays[:shelldisp] .= sd0
+            restore!()
             i = findfirst(==(κ), Array(atoms.arrays[:id]))   # 単位胞 0 の原子 κ (id = κ)
             dr = zeros(3); dr[α] = sgn * δ
             atoms.arrays[:pos][i, :] .+= vec(dr' * Linv)
@@ -298,7 +305,7 @@ function force_constants(latp, frac, o, pot, dir)
     end
     @printf("  有限変位 30 回 (%.0f s)\n", time() - t); flush(stdout)
     # 参照位置 (Bohr, id 順)
-    atoms.arrays[:pos] .= pos0
+    restore!()
     R = zeros(N, 3); R[Array(atoms.arrays[:id]), :] .= cart_bohr(atoms)
     asr = maximum(abs, sum(Φ, dims = 3))
     for κ in 1:5, α in 1:3, β in 1:3               # 音響総和則を自己項で強制
