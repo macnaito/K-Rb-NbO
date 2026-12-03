@@ -22,16 +22,15 @@ canvas { display:block; width:100%; }
 <div class="controls">
   <label>経路 <select id="path"></select></label>
   <label>単位 <select id="unit"><option value="thz">THz</option><option value="mev">meV</option><option value="ev">eV</option><option value="cm">cm⁻¹</option></select></label>
-  <label>背景 <select id="bg"></select></label>
 </div>
 <div class="controls ph" id="phs"></div>
 <div class="card"><canvas id="cv" height="560"></canvas>
-<p class="hint">負の値 = 虚数振動数 (その変位で構造が不安定)。背景は 150 K の MD から求めた SED (全成分，対数で 3 桁)。q は擬立方晶の (h,k,l)，Mxy = (½,½,0)，Myz = (0,½,½)，R = (½,½,½)。</p></div>
+<p class="hint">負の値 = 虚数振動数 (その変位で構造が不安定)。q は擬立方晶の (h,k,l)，Mxy = (½,½,0)，Myz = (0,½,½)，R = (½,½,½)。</p></div>
 <script>
 const D = __DATA__;
 document.getElementById("sub").textContent = D.meta;
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const pathSel = document.getElementById("path"), bgSel = document.getElementById("bg");
+const pathSel = document.getElementById("path");
 D.paths.forEach((p, i) => pathSel.add(new Option(p.name.replace(/G/g, "Γ").replace(/-/g, "–"), i)));
 const shown = {};
 const phBox = document.getElementById("phs");
@@ -42,19 +41,7 @@ D.phases.forEach((ph, i) => {
   phBox.appendChild(l);
 });
 phBox.addEventListener("change", e => { shown[e.target.dataset.ph] = e.target.checked; draw(); });
-function fillBg() {
-  const P = D.paths[+pathSel.value], cur = bgSel.value; bgSel.innerHTML = "";
-  bgSel.add(new Option("なし", -1));
-  P.sed.forEach((s, i) => bgSel.add(new Option(`SED 150 K (${s.label.replace("Rb", "Rb ")})`, i)));
-  bgSel.value = [...bgSel.options].some(o => o.value === cur) ? cur : -1;
-}
 const UNIT = { thz: [1, "THz"], mev: [4.135667, "meV"], ev: [0.004135667, "eV"], cm: [33.35641, "cm⁻¹"] };
-const STOPS = [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
-function cmap(u) {
-  u = Math.min(1, Math.max(0, u)) * (STOPS.length - 1);
-  const i = Math.min(STOPS.length - 2, Math.floor(u)), t = u - i, a = STOPS[i], b = STOPS[i + 1];
-  return `rgb(${a.map((c, k) => Math.round(c + (b[k] - c) * t)).join(",")})`;
-}
 function ticksFor(lo, hi, n) {
   const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const st = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => (hi - lo) / s <= n);
@@ -73,24 +60,10 @@ function draw() {
   const xmax = P.x[P.x.length - 1];
   let lo = 0, hi = 0;
   D.phases.forEach(k => { if (shown[k]) P.bands[k].forEach(b => b.forEach(v => { lo = Math.min(lo, v); hi = Math.max(hi, v); })); });
-  const bi = +bgSel.value, S = bi >= 0 ? P.sed[bi] : null;
-  if (S) hi = Math.max(hi, Math.min(S.f[S.f.length - 1], hi * 1.05));
   hi = hi * 1.04 + 0.2; lo = lo < 0 ? lo * 1.08 - 0.2 : 0;
   const X = v => M.l + v / xmax * pw, Y = v => M.t + ph - (v - lo) / (hi - lo) * ph;
   g.fillStyle = css("--surface"); g.fillRect(0, 0, W, H);
-  if (S) {
-    let vmax = 0; S.S.forEach(c => c.forEach((v, k) => { if (k > 0 && v > vmax) vmax = v; }));
-    const dec = 3, vmin = vmax * 1e-3, df = S.f[1] - S.f[0], nq = S.x.length;
-    for (let i = 0; i < nq; i++) {
-      const x0 = X(i === 0 ? 0 : (S.x[i - 1] + S.x[i]) / 2), x1 = X(i === nq - 1 ? xmax : (S.x[i] + S.x[i + 1]) / 2);
-      for (let k = 0; k < S.f.length; k++) {
-        if (S.f[k] > hi) break;
-        g.fillStyle = cmap((Math.log10(Math.max(S.S[i][k], vmin)) - Math.log10(vmin)) / dec);
-        g.fillRect(x0, Y(S.f[k] + df / 2), x1 - x0 + 0.5, Y(S.f[k] - df / 2) - Y(S.f[k] + df / 2) + 0.5);
-      }
-    }
-  }
-  g.strokeStyle = S ? "rgba(255,255,255,.5)" : css("--grid"); g.lineWidth = 1;
+  g.strokeStyle = css("--grid"); g.lineWidth = 1;
   g.fillStyle = css("--muted"); g.font = "12px system-ui"; g.textAlign = "right";
   ticksFor(lo * u, hi * u, Math.max(4, Math.floor(ph / 50))).forEach(t => {
     const y = Y(t / u); g.beginPath(); g.moveTo(M.l, y); g.lineTo(M.l + pw, y); g.stroke(); g.fillText(t, M.l - 6, y + 4);
@@ -102,8 +75,7 @@ function draw() {
   g.save(); g.beginPath(); g.rect(M.l, M.t, pw, ph); g.clip();
   D.phases.forEach((k, pi) => {
     if (!shown[k]) return;
-    g.strokeStyle = S ? "#ffffff" : css(`--s${pi % 4}`); g.lineWidth = S ? 1.6 : 1.4;
-    if (S && pi % 4 !== 0) { g.strokeStyle = ["#ffffff", "#93c5fd", "#fdba74", "#86efac"][pi % 4]; }
+    g.strokeStyle = css(`--s${pi % 4}`); g.lineWidth = 1.4;
     P.bands[k].forEach(b => {
       g.beginPath();
       b.forEach((v, i) => { const x = X(P.x[i]), y = Y(v); (i === 0 || P.seg[i] !== P.seg[i - 1]) ? g.moveTo(x, y) : g.lineTo(x, y); });
@@ -112,8 +84,8 @@ function draw() {
   });
   g.restore();
 }
-pathSel.addEventListener("change", () => { fillBg(); draw(); });
-["unit", "bg"].forEach(id => document.getElementById(id).addEventListener("change", draw));
+pathSel.addEventListener("change", draw);
+document.getElementById("unit").addEventListener("change", draw);
 window.addEventListener("resize", draw);
-fillBg(); draw();
+draw();
 </script></main></body></html>

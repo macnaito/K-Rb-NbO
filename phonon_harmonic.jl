@@ -1,8 +1,12 @@
 # 0 K 調和近似のフォノン分散 (有限変位法)．KNbO₃ (5 原子の擬立方晶単位胞) の 4 相．
 #
 #   julia -t 4 --project=env_mac phonon_harmonic.jl [--phases cubic,tetra,ortho,rhombo] [--n 6]
-#         [--delta 0.01] [--out output_result/harmonic_0K_Rb0.00] [--sed output_result/out_nve_150K_phonon_Rb0.00,...]
+#         [--delta 0.01] [--out output_result/harmonic_0K_Rb0.00]
 #         [--xrb 0.10]   ← 仮想結晶 (質量だけ Rb を混ぜる．力の定数・構造は KNbO₃ のまま．Rb 置換の「質量の効果」の切り分け用)
+#         [--relax-only true]   ← 4 相の初期構造と 0 K 緩和構造だけ作って終わる (力の定数・分散は計算しない)
+#
+# 構造だけ欲しいとき:
+#   julia --project=env_mac phonon_harmonic.jl --relax-only true --out output_result/structures_0K_Rb0.00
 #
 # 手順 (相ごと):
 #   1. n×n×n スーパーセルを作り，分極方向へ少しずらした初期構造から FIRE で 0 K 緩和 (原子 + セル, 応力 0)．
@@ -14,12 +18,14 @@
 #   5. q の経路に沿って動的行列を対角化．負の ω² は虚数振動数として負で表す (不安定モード)．
 #
 # 出力 (<out>/):
-#   <phase>/relax/        緩和の log.txt と relaxed.xyz
-#   <phase>/cell.txt      緩和後の単位胞 (Å) と ε∞, Z*
+#   <phase>/initial_cell.xyz  初期構造の単位胞 (5 原子, extxyz)．立方晶 a0 で，Nb を分極方向へ +0.06 Å，O を −0.03 Å
+#   <phase>/relaxed_cell.xyz  0 K 緩和後の単位胞 (5 原子, extxyz)．energy は 1 式量あたり (eV)
+#   <phase>/relax/        緩和の log.txt と relaxed.xyz (n×n×n スーパーセル)
+#   <phase>/cell.txt      緩和後の単位胞 (Å) と ε∞, Z* (--relax-only では単位胞まで．--reuse で読める)
 #   harmonic_<path>.tsv   全相の分散 (THz)
-#   harmonic.html         分散図 (相の切り替え・単位・SED の重ね描き)
+#   harmonic.html         分散図 (相・経路・単位の切り替え)
 #
-# q は擬立方晶の単位胞の逆格子で表した (h,k,l) (2π/a 単位)．sed.jl と同じ座標と経路長なので SED に重ねられる．
+# q は擬立方晶の単位胞の逆格子で表した (h,k,l) (2π/a 単位)．
 using FMD
 using FMD: UNITS
 using LinearAlgebra
@@ -34,8 +40,7 @@ const THZ = 1 / (2π * UNITS[:second] * 1e12) # ω (a.u.) → f (THz)
 function parse_cli(args)
     o = Dict{String,String}("phases" => "cubic,tetra,ortho,rhombo", "n" => "6", "delta" => "0.01",
                             "out" => "output_result/harmonic_0K_Rb0.00", "pot" => "./ACEP.jld2",
-                            "a0" => "4.0", "reuse" => "", "nac" => "gonze", "xrb" => "0",
-                            "sed" => "output_result/out_nve_150K_phonon_Rb0.00,output_result/out_nve_150K_phonon_Rb0.10")
+                            "a0" => "4.0", "reuse" => "", "nac" => "gonze", "xrb" => "0", "relax-only" => "false")
     i = 1
     while i <= length(args)
         k = replace(args[i], "--" => ""); haskey(o, k) || error("unknown option $(args[i])")
@@ -43,18 +48,17 @@ function parse_cli(args)
     end
     (; phases = split(o["phases"], ","), n = parse(Int, o["n"]), delta = parse(Float64, o["delta"]),
        out = o["out"], pot = o["pot"], a0 = parse(Float64, o["a0"]), reuse = split(o["reuse"], ","), nac = o["nac"],
-       xrb = parse(Float64, o["xrb"]),
-       sed = filter(!isempty, split(o["sed"], ",")))
+       xrb = parse(Float64, o["xrb"]), relax_only = parse(Bool, o["relax-only"]))
 end
 
 # ----------------------------------------------------------------------------- 構造
 const BASIS_SPECIES = ["K", "Nb", "O", "O", "O"]
 const BASIS_FRAC = [0.0 0.0 0.0; 0.5 0.5 0.5; 0.5 0.5 0.0; 0.5 0.0 0.5; 0.0 0.5 0.5]
 const PHASES = Dict(
-    "cubic"  => (; pdir = [0.0, 0.0, 0.0], cell_dof = :iso,  name = "立方晶 Pm-3m"),
-    "tetra"  => (; pdir = [0.0, 0.0, 1.0], cell_dof = :diag, name = "正方晶 P4mm (P∥z)"),
-    "ortho"  => (; pdir = normalize([0.0, 1.0, 1.0]), cell_dof = :full, name = "斜方晶 Amm2 (P∥[011])"),
-    "rhombo" => (; pdir = normalize([1.0, 1.0, 1.0]), cell_dof = :full, name = "菱面体晶 R3m (P∥[111])"),
+    "cubic"  => (; pdir = [0.0, 0.0, 0.0], cell_dof = :iso,  name = "cubic Pm-3m"),
+    "tetra"  => (; pdir = [0.0, 0.0, 1.0], cell_dof = :diag, name = "tetra P4mm (P∥z)"),
+    "ortho"  => (; pdir = normalize([0.0, 1.0, 1.0]), cell_dof = :full, name = "ortho Amm2 (P∥[011])"),
+    "rhombo" => (; pdir = normalize([1.0, 1.0, 1.0]), cell_dof = :full, name = "rhombo R3m (P∥[111])"),
 )
 
 # 単位胞 (行 = 格子ベクトル, Å) と基底の分率座標から n×n×n スーパーセルの xyz を書く．
@@ -73,7 +77,41 @@ function write_supercell(path, latp, frac, n)
         end
     end
 end
-cellof(id, n) = (c = (id - 1) ÷ 5; κ = (id - 1) % 5 + 1; (κ, c % n, (c ÷ n) % n, c ÷ n^2))
+# 単位胞 (5 原子) の extxyz．extra は 2 行目に足す key=value
+function write_cell_xyz(path, latp, frac; extra = "")
+    open(path, "w") do io
+        println(io, 5)
+        @printf(io, "Lattice=\"%s\" Properties=species:S:1:pos:R:3 pbc=\"T T T\"%s\n",
+                join((@sprintf("%.10f", latp[i, j]) for i in 1:3 for j in 1:3), " "), isempty(extra) ? "" : " " * extra)
+        for κ in 1:5
+            @printf(io, "%-2s %.10f %.10f %.10f\n", BASIS_SPECIES[κ], (frac[κ, :]' * latp)...)
+        end
+    end
+end
+
+# cell.txt の前半 (格子と基底)．read_cell は 3–5 行目と 8–12 行目を読む
+function write_cell_head(io, title, latp, frac)
+    println(io, title)
+    println(io, "# 単位胞 (行 = 格子ベクトル, Å)")
+    for i in 1:3; @printf(io, "%12.6f %12.6f %12.6f\n", latp[i, :]...); end
+    @printf(io, "# 体積 %.4f Å³\n", abs(det(latp)))
+    println(io, "# 基底 (分率座標)  と  立方晶位置からのずれ (Å, デカルト)")
+    disp = frac .- BASIS_FRAC
+    for κ in 1:5
+        @printf(io, "%-3s %10.6f %10.6f %10.6f   %9.5f %9.5f %9.5f\n", BASIS_SPECIES[κ], frac[κ, :]...,
+                vec(disp[κ, :]' * latp)...)
+    end
+end
+
+# 緩和 log の最終行のエネルギー (Ha, スーパーセル) → 1 式量あたり eV．log が無ければ nothing
+function relax_energy(dir, n)
+    f = joinpath(dir, "relax", "log.txt")
+    isfile(f) || return nothing
+    l = split(last(filter(!isempty, readlines(f))))
+    parse(Float64, l[3]) * UNITS[:eV] / n^3      # log は Ha (UNITS[:eV] = 1 Ha の eV 値)
+end
+
+cellof(id, n) =(c = (id - 1) ÷ 5; κ = (id - 1) % 5 + 1; (κ, c % n, (c ÷ n) % n, c ÷ n^2))
 
 readatoms(path, pot) = (a = only(open(FMD.readxyz, path)); FMD.setelemid!(a, pot.elements); a)
 lat_bohr(atoms) = Matrix{Float64}(Array(atoms.info[:lattice]))           # 行 = 格子ベクトル (Bohr)
@@ -109,6 +147,7 @@ function relax_phase(ph, o, pot, dir)
     # 分極方向へ少しずらす (Nb +, O −)．cubic は 0
     frac[2, :] .+= 0.06 / a0 .* P.pdir
     for κ in 3:5; frac[κ, :] .-= 0.03 / a0 .* P.pdir; end
+    write_cell_xyz(joinpath(dir, "initial_cell.xyz"), latp, frac; extra = "phase=$ph")
     ph in o.reuse && isfile(joinpath(dir, "cell.txt")) && return read_cell(joinpath(dir, "cell.txt"))
     mkpath(joinpath(dir, "relax"))
     xyz = joinpath(dir, "relax", "initial.xyz")
@@ -391,7 +430,7 @@ const HSP = Dict("G" => [0, 0, 0], "X" => [0.5, 0, 0], "Y" => [0, 0.5, 0], "Z" =
 const PATHS = ["G-X-Mxy-G-R-X", "G-X-Mxy-G-Y-Myz-G-R", "R-X-G-Mxy-R-G"]
 const PATHFILE = Dict("G-X-Mxy-G-R-X" => "path", "G-X-Mxy-G-Y-Myz-G-R" => "aniso", "R-X-G-Mxy-R-G" => "cubic")
 
-# 経路上の点: (x, hkl, 区間の向き)．x は hkl の累積距離 (sed.jl と同じ)
+# 経路上の点: (x, hkl, 区間の向き)．x は hkl の累積距離
 function pathpoints(path; dens = 80)
     labs = split(path, "-"); pts = []; x0 = 0.0; ticks = [(0.0, labs[1])]
     for s in 1:length(labs)-1
@@ -403,21 +442,6 @@ function pathpoints(path; dens = 80)
         x0 += len; push!(ticks, (x0, labs[s+1]))
     end
     pts, ticks
-end
-
-# ----------------------------------------------------------------------------- SED (重ね描き用)
-function read_sed_total(path)
-    isfile(path) || return nothing
-    f = Float64[]; xs = Float64[]; S = Vector{Vector{Float64}}()
-    cur = 0
-    for l in eachline(path)
-        (startswith(l, "#") || startswith(l, "iq")) && continue
-        c = split(l, "\t"); iq = parse(Int, c[1])
-        if iq != cur; cur = iq; push!(xs, parse(Float64, c[2])); push!(S, Float64[]); end
-        iq == 1 && push!(f, parse(Float64, c[6]))
-        push!(S[end], parse(Float64, c[7]))
-    end
-    (; f, x = xs, S)
 end
 
 jn(x) = x == 0 ? "0" : @sprintf("%.5g", x)
@@ -433,6 +457,17 @@ function main(args)
         dir = joinpath(o.out, ph); mkpath(dir)
         println("== ", ph, " (", PHASES[ph].name, ")")
         latp, frac = relax_phase(ph, o, pot, dir)
+        E = relax_energy(dir, o.n)
+        write_cell_xyz(joinpath(dir, "relaxed_cell.xyz"), latp, frac;
+                       extra = "phase=$ph" * (E === nothing ? "" : @sprintf(" energy=%.8f", E)))
+        @printf("[%s] a = %s Å，体積 %.4f Å³%s\n", ph, join((@sprintf("%.4f", norm(latp[i, :])) for i in 1:3), ", "),
+                abs(det(latp)), E === nothing ? "" : @sprintf("，E = %.6f eV/式量", E))
+        if o.relax_only
+            ph in o.reuse || open(io -> write_cell_head(io, "# $(PHASES[ph].name)  $(o.n)×$(o.n)×$(o.n) スーパーセルで 0 K 緩和",
+                                                        latp, frac), joinpath(dir, "cell.txt"), "w")
+            results[ph] = (; latp, E)
+            continue
+        end
         fc = force_constants(latp, frac, o, pot, dir)
         if o.xrb > 0      # 仮想結晶 (質量だけ): A サイトの質量を K と Rb の組成平均にする．力の定数は KNbO₃ のまま
             mA = (1 - o.xrb) * FMD.Cores.ATOMIC_MASSES["K"] + o.xrb * FMD.Cores.ATOMIC_MASSES["Rb"]
@@ -455,17 +490,8 @@ function main(args)
             bands[path] = (; pts, ticks, F)
         end
         # 記録
-        disp = (frac .- BASIS_FRAC)
         open(joinpath(dir, "cell.txt"), "w") do io
-            println(io, "# ", PHASES[ph].name, "  $(o.n)×$(o.n)×$(o.n) スーパーセル，δ = $(o.delta) Å")
-            println(io, "# 単位胞 (行 = 格子ベクトル, Å)")
-            for i in 1:3; @printf(io, "%12.6f %12.6f %12.6f\n", latp[i, :]...); end
-            @printf(io, "# 体積 %.4f Å³\n", abs(det(latp)))
-            println(io, "# 基底 (分率座標)  と  立方晶位置からのずれ (Å, デカルト)")
-            for κ in 1:5
-                @printf(io, "%-3s %10.6f %10.6f %10.6f   %9.5f %9.5f %9.5f\n", BASIS_SPECIES[κ], frac[κ, :]...,
-                        vec(disp[κ, :]' * latp)...)
-            end
+            write_cell_head(io, "# $(PHASES[ph].name)  $(o.n)×$(o.n)×$(o.n) スーパーセル，δ = $(o.delta) Å", latp, frac)
             println(io, "# ε∞ (xx yy zz yz xz xy)")
             e = fc.einf; @printf(io, "%.4f %.4f %.4f %.4f %.4f %.4f\n", e[1,1], e[2,2], e[3,3], e[2,3], e[1,3], e[1,2])
             println(io, "# Z* (κ: 行 α = 分極, 列 β = 変位)")
@@ -479,6 +505,22 @@ function main(args)
                 join((@sprintf("%.4f", norm(latp[i, :])) for i in 1:3), ", "),
                 join((@sprintf("%.2f", v) for v in g), " "))
         results[ph] = (; bands, latp)
+    end
+
+    if o.relax_only
+        open(joinpath(o.out, "structures.tsv"), "w") do io
+            println(io, "# 0 K relaxed KNbO3 unit cells (Å); E in eV per formula unit, dE relative to the lowest phase")
+            println(io, "phase\ta\tb\tc\tvolume\tE\tdE_meV")
+            Es = [results[ph].E for ph in o.phases if results[ph].E !== nothing]
+            Emin = isempty(Es) ? NaN : minimum(Es)
+            for ph in o.phases
+                L = results[ph].latp; E = something(results[ph].E, NaN)
+                @printf(io, "%s\t%.6f\t%.6f\t%.6f\t%.4f\t%.6f\t%.2f\n", ph, (norm(L[i, :]) for i in 1:3)...,
+                        abs(det(L)), E, 1000 * (E - Emin))
+            end
+        end
+        println("wrote ", joinpath(o.out, "structures.tsv"))
+        return
     end
 
     # tsv
@@ -506,19 +548,9 @@ function main(args)
             F = results[ph].bands[path].F
             push!(ph_js, "\"$ph\":[" * join([ja(F[:, b]) for b in 1:15], ",") * "]")
         end
-        sed_js = String[]
-        if haskey(PATHFILE, path) && PATHFILE[path] != "cubic"
-            for d in o.sed
-                s = read_sed_total(joinpath(d, "sed_$(PATHFILE[path]).tsv"))
-                s === nothing && continue
-                lab = something(match(r"Rb\d+\.\d+", d), (; match = basename(d))).match
-                push!(sed_js, "{\"label\":\"$lab\",\"f\":$(ja(s.f)),\"x\":$(ja(s.x)),\"S\":[" *
-                              join(ja.(s.S), ",") * "]}")
-            end
-        end
         tk = "[" * join(["[" * jn(t[1]) * ",\"" * (t[2] == "G" ? "Γ" : t[2]) * "\"]" for t in ticks], ",") * "]"
         push!(pj, "{\"name\":\"$path\",\"x\":$(ja([p[1] for p in pts])),\"seg\":$(ja(segs)),\"ticks\":$tk," *
-                  "\"bands\":{" * join(ph_js, ",") * "},\"sed\":[" * join(sed_js, ",") * "]}")
+                  "\"bands\":{" * join(ph_js, ",") * "}}")
     end
     names = "{" * join(["\"$ph\":\"$(PHASES[ph].name)\"" for ph in o.phases], ",") * "}"
     data = "{\"phases\":[" * join(["\"$ph\"" for ph in o.phases], ",") * "],\"names\":$names,\"paths\":[" *

@@ -1,0 +1,23 @@
+== cubic (立方晶 Pm-3m)
+[cubic] 緩和 収束 (34 s)
+[cubic] a = 3.9841, 3.9841, 3.9841 Å，体積 63.2421 Å³，E = -0.054983 eV/式量
+== tetra (正方晶 P4mm (P∥z))
+  [tetra] セル更新 1: 応力 (GPa) xx 2.2444 yy 2.2444 zz -1.6634 yz 0.0000
+  [tetra] セル更新 2: 応力 (GPa) xx 1.2803 yy 1.2803 zz -1.1296 yz 0.0000
+  [tetra] セル更新 3: 応力 (GPa) xx 0.5373 yy 0.5373 zz -0.6002 yz 0.0000
+  [tetra] セル更新 4: 応力 (GPa) xx -0.0143 yy -0.0143 zz -0.0687 yz 0.0000
+  [tetra] セル更新 5: 応力 (GPa) xx -0.0049 yy -0.0049 zz -0.0041 yz 0.0000
+[tetra] 緩和 収束 (セル更新 5 回, 239 s)
+[tetra] a = 3.9695, 3.9695, 4.0612 Å，体積 63.9926 Å³ (エネルギーは structures.tsv を参照)
+== ortho (斜方晶 Amm2 (P∥[011]))
+  [ortho] セル更新 1: 応力 (GPa) xx 2.4122 yy -0.8599 zz -0.8599 yz -0.1827
+  [ortho] セル更新 2: 応力 (GPa) xx 0.9465 yy -0.6204 zz -0.6204 yz -0.1019
+  [ortho] セル更新 3: 応力 (GPa) xx -0.0202 yy -0.1767 zz -0.1767 yz -0.0012
+  [ortho] セル更新 4: 応力 (GPa) xx -0.0144 yy -0.0515 zz -0.0515 yz -0.0013
+  [ortho] セル更新 5: 応力 (GPa) xx -0.0009 yy -0.0044 zz -0.0044 yz 0.0005
+[ortho] 緩和 収束 (セル更新 5 回, 233 s)
+[ortho] a = 3.9636, 4.0222, 4.0222 Å，体積 64.1221 Å³ (エネルギーは structures.tsv を参照)
+== rhombo (菱面体晶 R3m (P∥[111]))
+[rhombo] 緩和 収束 (134 s)
+[rhombo] a = 4.0034, 4.0030, 4.0029 Å，体積 64.1481 Å³ (エネルギーは structures.tsv を参照)
+wrote output_result/structures_0K_Rb0.00/structures.tsv
