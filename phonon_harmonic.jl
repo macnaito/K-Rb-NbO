@@ -1,5 +1,6 @@
 # 0 K 調和近似のフォノン分散 (有限変位法)．KNbO₃ (5 原子の擬立方晶単位胞) の 4 相．
 #
+#   (Mac では --project=env_mac．env_mac は ../FMD.jl を使い，MPI を同梱の MPICH_jll にした Mac 用環境)
 #   julia -t 4 --project=<FMD の入った環境> phonon_harmonic.jl [--phases cubic,tetra,ortho,rhombo] [--n 6]
 #         [--delta 0.01] [--out output_result/harmonic_0K_Rb0.00]
 #         [--xrb 0.10]   ← 仮想結晶 (質量だけ Rb を混ぜる．力の定数・構造は KNbO₃ のまま．Rb 置換の「質量の効果」の切り分け用)
