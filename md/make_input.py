@@ -46,7 +46,7 @@ def main():
                    help="exact number of Rb atoms (overrides --rb)")
     p.add_argument("--seed", type=int, default=0, help="RNG seed (default 0)")
     p.add_argument("-o", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "input.xyz"),
-                   help="output file (default: input.xyz next to this script, i.e. md/input.xyz read by md.jl)")
+                   help="output file (default: input.xyz next to this script, i.e. md/input.xyz read by md.jl; with -f this replaces the bundled md/input.xyz)")
     p.add_argument("-f", "--force", action="store_true",
                    help="overwrite the output file if it exists")
     args = p.parse_args()

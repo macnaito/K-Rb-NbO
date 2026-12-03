@@ -1,5 +1,5 @@
 # (K,Rb)NbO₃ の NPT-MD (殻模型 + ACE)．熱浴 Nosé–Hoover，圧力浴 MTTK (Parrinello–Rahman 型の可変セル)．
-#   julia --project=<FMD の入った環境> md/md.jl   (リポジトリ直下で．出力 out/ は実行したフォルダにできる)
+#   julia --project=<FMD の入った環境> md/md.jl   (どこから実行してもよい．出力 out/ は実行したフォルダにできる)
 #   Mac:  julia --project=env_mac md/md.jl   (env_mac は MPI を同梱の MPICH_jll にした Mac 用環境)
 # input.xyz: 理想立方の 8×8×8 セル (2,560 原子)，A サイトの 51/512 (x ≈ 0.10) を乱択で Rb にしたもの
 using FMD
