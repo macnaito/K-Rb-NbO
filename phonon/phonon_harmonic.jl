@@ -1,13 +1,13 @@
 # 0 K 調和近似のフォノン分散 (有限変位法)．KNbO₃ (5 原子の擬立方晶単位胞) の 4 相．
 #
 #   (Mac では --project=env_mac．env_mac は ../FMD.jl を使い，MPI を同梱の MPICH_jll にした Mac 用環境)
-#   julia -t 4 --project=<FMD の入った環境> phonon_harmonic.jl [--phases cubic,tetra,ortho,rhombo] [--n 6]
+#   julia -t 4 --project=<FMD の入った環境> phonon/phonon_harmonic.jl [--phases cubic,tetra,ortho,rhombo] [--n 6]
 #         [--delta 0.01] [--out output_result/harmonic_0K_Rb0.00]
 #         [--xrb 0.10]   ← 仮想結晶 (質量だけ Rb を混ぜる．力の定数・構造は KNbO₃ のまま．Rb 置換の「質量の効果」の切り分け用)
 #         [--relax-only true]   ← 4 相の初期構造と 0 K 緩和構造だけ作って終わる (力の定数・分散は計算しない)
 #
 # 構造だけ欲しいとき:
-#   julia --project=<FMD の入った環境> phonon_harmonic.jl --relax-only true --out output_result/structures_0K_Rb0.00
+#   julia --project=<FMD の入った環境> phonon/phonon_harmonic.jl --relax-only true --out output_result/structures_0K_Rb0.00
 #
 # 手順 (相ごと):
 #   1. n×n×n スーパーセルを作り，分極方向へ少しずらした初期構造から FIRE で 0 K 緩和 (原子 + セル, 応力 0)．
@@ -18,6 +18,7 @@
 #      長距離の 1/r³ の尾と Γ 近傍の LO–TO 分裂を入れる (--nac gonze|wang|false; wang だと Γ 近くに偽の虚数が出る)．
 #   5. q の経路に沿って動的行列を対角化．負の ω² は虚数振動数として負で表す (不安定モード)．
 #
+# リポジトリ直下で実行する想定 (--out の既定 output_result/... は実行したフォルダからの相対パス)．
 # 出力 (<out>/):
 #   <phase>/initial_cell.xyz  初期構造の単位胞 (5 原子, extxyz)．立方晶 a0 で，Nb を分極方向へ +0.06 Å，O を −0.03 Å
 #   <phase>/relaxed_cell.xyz  0 K 緩和後の単位胞 (5 原子, extxyz)．energy は 1 式量あたり (eV)
@@ -40,7 +41,7 @@ const THZ = 1 / (2π * UNITS[:second] * 1e12) # ω (a.u.) → f (THz)
 # ----------------------------------------------------------------------------- CLI
 function parse_cli(args)
     o = Dict{String,String}("phases" => "cubic,tetra,ortho,rhombo", "n" => "6", "delta" => "0.01",
-                            "out" => "output_result/harmonic_0K_Rb0.00", "pot" => "./ACEP.jld2",
+                            "out" => "output_result/harmonic_0K_Rb0.00", "pot" => joinpath(@__DIR__, "..", "data", "ACEP.jld2"),
                             "a0" => "4.0", "reuse" => "", "nac" => "gonze", "xrb" => "0", "relax-only" => "false")
     i = 1
     while i <= length(args)

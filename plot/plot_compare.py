@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """2〜3 個の out*/log.txt を同じステップ範囲で重ねて描く（標準ライブラリだけで動く）．
 
-使い方（出力結果 フォルダで）:
+使い方（out* フォルダがある場所で．plot_log.py と同じフォルダから import する．以下 plot_compare.py = <repo>/plot/plot_compare.py）:
     python3 plot_compare.py out out-20000step_0.0Rb_150K_dt=0.5fs     # → compare_plot.html
     python3 plot_compare.py A B 5000                                   # 先頭 5000 ステップだけ
     python3 plot_compare.py A B --labels 'cgtol=1e-6,cgtol=1e-5' -o cgtol_compare.html

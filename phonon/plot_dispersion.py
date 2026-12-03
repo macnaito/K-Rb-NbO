@@ -4,7 +4,7 @@
 Each run directory is drawn as one set of curves; several directories are overlaid
 so different NAC treatments / supercell sizes can be compared.
 
-    python3 plot_dispersion.py --phase cubic --path cubic --unit eV \
+    python3 phonon/plot_dispersion.py --phase cubic --path cubic --unit eV \
         output_result/structures_0K_Rb0.00/nonac_n2:"NAC なし 2×2×2" \
         output_result/structures_0K_Rb0.00:"Gonze (LO–TO あり)" -o cubic.png
 
