@@ -1,18 +1,18 @@
 # (K,Rb)NbO₃ の NPT-MD (殻模型 + ACE)．熱浴 Nosé–Hoover，圧力浴 MTTK (Parrinello–Rahman 型の可変セル)．
-#   julia --project=<FMD の入った環境> md.jl
-#   Mac:  julia --project=env_mac md.jl   (env_mac は MPI を同梱の MPICH_jll にした Mac 用環境)
+#   julia --project=<FMD の入った環境> md/md.jl   (どこから実行してもよい．出力 out/ は実行したフォルダにできる)
+#   Mac:  julia --project=env_mac md/md.jl   (env_mac は MPI を同梱の MPICH_jll にした Mac 用環境)
 # input.xyz: 理想立方の 8×8×8 セル (2,560 原子)，A サイトの 51/512 (x ≈ 0.10) を乱択で Rb にしたもの
 using FMD
 using FMD: UNITS
 
-pot = FMD.loadpotential("./ACEP.jld2")
+pot = FMD.loadpotential(joinpath(@__DIR__, "..", "data", "ACEP.jld2"))
 
 dt = 1.0/UNITS[:fs]   # 1 fs
 
 params = (;
      pot...,
      output_dir = "out",
-     input = "input.xyz",
+     input = joinpath(@__DIR__, "input.xyz"),   # md/input.xyz
      backend = Sys.isapple() ? :cpu : :cuda,   # Mac には CUDA GPU が無いので :cpu
      pme_meshsize = 1.0,
      efield = [0.0, 0.0, 0.0],

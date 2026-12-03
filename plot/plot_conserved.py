@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """複数の out*/log.txt の保存量の変化 ΔH′ を 1 枚のグラフに重ねる（標準ライブラリだけで動く）．
 
-使い方（KNO フォルダで）:
-    python3 plot_conserved.py                         # out-*_150K_dt=* を全部 → conserved_compare.html
-    python3 plot_conserved.py outA outB ...           # フォルダを指定
+使い方（out-* フォルダがある場所で．plot_log.py と同じフォルダから import する）:
+    python3 <repo>/plot/plot_conserved.py             # out-*_150K_dt=* を全部 → conserved_compare.html
+    python3 <repo>/plot/plot_conserved.py outA outB ...         # フォルダを指定
 
 時間刻みが違う計算を比べるので，横軸はステップ数ではなく時間（ps）．
 刻み幅はフォルダ名の "dt=<数値>fs" から読む．
