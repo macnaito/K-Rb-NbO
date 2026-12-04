@@ -122,7 +122,12 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         # 菱面体晶 (純 KNbO₃ の 2×2×2 で緩和し C3v を課す) に Rb を 1 個
         o = (; parse_cli(["--n", "2", "--out", TMP])..., reuse = [""])
         dr = joinpath(TMP, "rh"); mkpath(dr)
-        latp, frac = c3v(relax_phase("rhombo", o, POT, dr)...)
+        lr, fr_ = relax_phase("rhombo", o, POT, dr)
+        latp, frac = symmetrize_cell("rhombo", lr, fr_)
+        # テスト側の独立な C3v (分率座標で平均) と同じ．symmetrize_cell はデカルトで平均するので，元の非対称の程度 (~1e-5) の 2 次だけ違う
+        lc, fc_ = c3v(lr, fr_)
+        @test maximum(abs, latp .- lc) < 1e-10 && maximum(abs, frac .- fc_) < 1e-5
+        @test maximum(abs, lr .- latp) > 1e-5                            # relax_phase の rhombo は実際に少し非対称
         L = 2 .* latp; cart = ideal_positions(latp, frac, 2)
         d1 = joinpath(TMP, "relax_rb"); mkpath(d1); x1 = joinpath(d1, "s.xyz")
         write_xyz(x1, L, sp, cart)
@@ -155,12 +160,34 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         @test length(config_ops("cubic", 2a3, cc, species_list(2, [0, 7]))) == 96   # O_h × (半周期ずれた 2 個目の Rb への並進)
         @test length(config_ops("cubic", 2a3, cc, species_list(2, [0, 1]))) == 32   # [100] に半周期: x 軸を保つ D4h (16) × 入れ替え
         mkpath(joinpath(TMP, "te")); lt, ft = relax_phase("tetra", o, POT, joinpath(TMP, "te"))
+        @test all(symmetrize_cell("tetra", lt, ft) .≈ (lt, ft))         # phonon_harmonic.jl の tetra はすでに対称
+        @test all(symmetrize_cell("rhombo", latp, frac) .≈ (latp, frac)) # 冪等
+        # Rb 3 個の一般の配置でも群になる (閉包)
+        og = config_ops("cubic", 2a3, cc, species_list(2, [0, 1, 3]))
+        @test 1 <= length(og) < 48
+        for (S1, m1) in og, (S2, m2) in og
+            @test any(((S, mp),) -> S ≈ S1 * S2 && mp == m1[m2], og)
+        end
         @test length(config_ops("tetra", 2 .* lt, ideal_positions(lt, ft, 2), sp)) == 8
         # 対称化: 結果は対称で，もう一度かけても変わらない
         f0 = cart * inv(L); fr = f0 .+ 0.003 .* randn(40, 3)
         fs1 = symmetrize_positions(fr, f0, L, ops)
         @test relax_diagnostics(L, f0, fs1, sp, ops).symviol < 1e-12
         @test symmetrize_positions(fs1, f0, L, ops) ≈ fs1 atol = 1e-12
+
+        # 鞍点相 (tetra) は，配置が相の点群をすべて保たないとエラー．rhombo (極小) はかまわない
+        refg = joinpath(TMP, "ref_guard")
+        for (ph, (l_, f_)) in (("tetra", (lt, ft)), ("rhombo", (latp, frac)))
+            mkpath(joinpath(refg, ph)); open(io -> write_cell_head(io, "# test", l_, f_), joinpath(refg, ph, "cell.txt"), "w")
+        end
+        # 3×3×3 で Rb を (0,0,0) と (1,0,0) に: C4 回転はどんな並進と組んでも Rb を Rb に移さない (x 鏡映は入れ替えと組めば残る)
+        og2 = parse_cli_sc(["--ref", refg, "--n", "3", "--x", "0.07", "--phases", "tetra,rhombo"])
+        sp3 = species_list(3, [0, 1])
+        dg_ = joinpath(TMP, "guard"); mkpath(dg_)
+        @test 0 < length(unique(first.(config_ops("tetra", 3 .* lt, ideal_positions(lt, ft, 3), sp3)))) < 8
+        @test_throws ErrorException reference_structure("tetra", og2, POT, sp3, dg_)
+        _, relg = reference_structure("rhombo", og2, POT, sp3, dg_)       # rhombo (極小) は点群が欠けても緩和してよい
+        @test relg.nops < 2 * 6 && relg.symviol < 1e-10
 
         # セル固定 (stol を大きく) なら，拘束つき緩和は拘束なしの FIRE と同じ (rhombo の極小は C3v を保つ)
         rc = constrained_relax("rhombo", L, cart, sp, POT, d1; stol = 1e9)

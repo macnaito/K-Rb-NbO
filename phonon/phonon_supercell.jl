@@ -98,8 +98,9 @@ function setup_forces(xyz, pot, dir; cgtol)
 end
 
 # FIRE (質量つき) で全原子を緩和する (セル固定)．pos は id 順の分率座標 (その位置から始める)．
+# ops を与えると毎ステップ力を対称化する (対称な位置から始めれば，位置は厳密に対称なまま動く)．
 # 戻り値: 最後に評価した構造の pos，max|F|，ステップ数，収束したか，応力 σ (GPa, Voigt, 引張が正)，エネルギー (eV)
-function fire!(s::ForceSetup, pos; ftol = 2e-5, maxsteps = 150, logio = devnull)
+function fire!(s::ForceSetup, pos; ftol = 2e-5, maxsteps = 150, logio = devnull, ops = nothing)
     N = length(s.atoms); L = lat_bohr(s.atoms); Linv = inv(L)
     m = vec(byid(s.atoms, reshape(Array(s.atoms.arrays[:masses]), :, 1)))
     pos = copy(pos); v = zeros(N, 3)
@@ -111,6 +112,7 @@ function fire!(s::ForceSetup, pos; ftol = 2e-5, maxsteps = 150, logio = devnull)
         s.atoms = FMD.Apps.rebuild_lists!(s.fs, s.atoms, s.p, s.arrtyp, s.dom)
         FMD.Apps.evaluate_forces!(s.atoms, s.fs, s.p)
         F = byid(s.atoms, Matrix{Float64}(Array(s.atoms.arrays[:forces])))
+        ops === nothing || (F = symmetrize_vectors(F, ops))
         fmax = maximum(abs, F)
         E = Array(s.atoms.info[:potential_energy])[1] * UNITS[:eV]
         @printf(logio, "%5d  max|F| = %.3e eV/Å  E = %.6f eV  dt = %.2f fs\n", step, fmax * UNITS[:eV] / BOHR, E, dt / fs1)
@@ -170,8 +172,11 @@ function config_ops(ph, L, cart0, species; tol = 0.05)
             for i in 1:N
                 code[i] == code[j] || continue
                 d1 = F0[i, 1] - T[j, 1]; d2 = F0[i, 2] - T[j, 2]; d3 = F0[i, 3] - T[j, 3]
-                d = [d1 - round(d1), d2 - round(d2), d3 - round(d3)]
-                if norm(vec(d' * L)) < tol
+                d1 -= round(d1); d2 -= round(d2); d3 -= round(d3)
+                x = d1 * L[1, 1] + d2 * L[2, 1] + d3 * L[3, 1]
+                y = d1 * L[1, 2] + d2 * L[2, 2] + d3 * L[3, 2]
+                z = d1 * L[1, 3] + d2 * L[2, 3] + d3 * L[3, 3]
+                if x * x + y * y + z * z < tol^2
                     mp[j] = i; break
                 end
             end
@@ -183,18 +188,39 @@ function config_ops(ph, L, cart0, species; tol = 0.05)
     ops
 end
 
-# 変位 u = (frac − frac0)·L を対称操作で平均: u_sym(g j) = (1/|G|) Σ_g S_g u(j)
-function symmetrize_positions(frac, frac0, L, ops)
-    d = frac .- frac0; d .-= round.(d); u = d * L
-    acc = zeros(size(u))
-    for (S, mp) in ops, j in axes(u, 1)
-        acc[mp[j], :] .+= S * u[j, :]
+# 原子ごとのベクトル (変位・力) を対称操作で平均 (群の平均 = 対称な部分空間への射影): v_sym(g j) = (1/|G|) Σ_g S_g v(j)
+function symmetrize_vectors(v, ops)
+    acc = zeros(size(v))
+    for (S, mp) in ops, j in axes(v, 1)
+        acc[mp[j], :] .+= S * v[j, :]
     end
-    frac0 .+ (acc ./ length(ops)) * inv(L)
+    acc ./ length(ops)
+end
+
+# 変位 u = (frac − frac0)·L を対称化した位置
+function symmetrize_positions(frac, frac0, L, ops)
+    d = frac .- frac0; d .-= round.(d)
+    frac0 .+ symmetrize_vectors(d * L, ops) * inv(L)
+end
+
+# 純相の単位胞 (latp Å, frac) に相の点群を課す (A サイトが原点)．phonon_harmonic.jl は rhombo を対称化しないので，
+# ここで全相を同じように揃える (すでに対称なら変わらない)
+function symmetrize_cell(ph, latp, frac)
+    Ps = site_ops(ph)
+    L = sum(P * latp * P' for P in Ps) / length(Ps)
+    d = (frac .- BASIS_FRAC) * latp; dn = zeros(5, 3)
+    for P in Ps, k in 1:5
+        o = mod.(P * BASIS_FRAC[k, :], 1.0)
+        k2 = findfirst(i -> isapprox(o, BASIS_FRAC[i, :]), 1:5)
+        k2 === nothing && error("symmetrize_cell: basis site $k is not mapped onto a basis site by the $ph point group")
+        dn[k2, :] .+= P * d[k, :] ./ length(Ps)
+    end
+    L, BASIS_FRAC .+ dn * inv(L)
 end
 
 # 配置の対称性 (原子) と相の対称性 (セル) を拘束した全緩和．L0 (Å, 行 = 格子ベクトル)，cart0 (Å, id 順)
-function constrained_relax(ph, L0, cart0, species, pot, dir; ftol = 2e-5, stol = 0.003, logio = devnull)
+# σt: 目標の応力 (GPa, Voigt)．同じ n・PME で計算した純結晶の応力を与えると，セルの変化が Rb の効果だけになる
+function constrained_relax(ph, L0, cart0, species, pot, dir; ftol = 2e-5, stol = 0.003, σt = zeros(6), logio = devnull)
     ops = config_ops(ph, L0, cart0, species)
     Eb = strain_basis(ph)
     proj(Sg) = [sum(Sg .* Ek) / sum(Ek .* Ek) for Ek in Eb]
@@ -204,26 +230,21 @@ function constrained_relax(ph, L0, cart0, species, pot, dir; ftol = 2e-5, stol =
     L = copy(L0); frac0 = cart0 * inv(L0); frac = copy(frac0)
     xyz = joinpath(dir, "relax_current.xyz")
     rprev = nothing; dx = nothing; nsteps = 0; E0 = NaN; res = nothing
-    @printf(logio, "# %s: 配置の対称操作 %d 個，セルのひずみの自由度 %d\n", ph, length(ops), length(Eb))
+    @printf(logio, "# %s: 配置の対称操作 %d 個，セルのひずみの自由度 %d，目標の応力 (GPa) %s\n", ph, length(ops), length(Eb),
+            join((@sprintf("%+.4f", v) for v in σt), " "))
     for outer in 1:30
         write_xyz(xyz, L, species, frac * L)
         s = setup_forces(xyz, pot, dir; cgtol = 1e-7)
-        conv = false
-        for inner in 1:40
-            frac = symmetrize_positions(frac, frac0, L, ops)
-            res = fire!(s, frac; ftol, logio)
-            isnan(E0) && (E0 = res.E)
-            frac = res.pos; nsteps += res.steps
-            if res.conv && res.steps == 0                                 # 対称化した構造がそのまま収束
-                conv = true; break
-            end
-        end
-        conv || error("[$ph] セル更新 $outer: 対称性を拘束した原子緩和が収束しなかった")
-        σ = res.σ
-        r = proj([σ[1] σ[6] σ[5]; σ[6] σ[2] σ[4]; σ[5] σ[4] σ[3]])
+        frac = symmetrize_positions(frac, frac0, L, ops)
+        res = fire!(s, frac; ftol, logio, ops, maxsteps = 3000)           # 力も毎ステップ対称化
+        isnan(E0) && (E0 = res.E)
+        frac = res.pos; nsteps += res.steps
+        res.conv || error("[$ph] セル更新 $outer: 対称性を拘束した原子緩和が 3000 ステップで収束しなかった")
+        σ = res.σ; dσ = σ .- σt
+        r = proj([dσ[1] dσ[6] dσ[5]; dσ[6] dσ[2] dσ[4]; dσ[5] dσ[4] dσ[3]])
         @printf(logio, "# セル更新 %d: 応力 (GPa) %s，射影 %s，E = %.6f eV\n", outer, join((@sprintf("%+.4f", v) for v in σ), " "),
                 join((@sprintf("%+.4f", v) for v in r), " "), res.E)
-        maximum(abs, r) < stol && return (; L, frac, frac0, nops = length(ops), outer, steps = nsteps, σ, dE = res.E - E0)
+        maximum(abs, r) < stol && return (; L, frac, frac0, ops, nops = length(ops), outer, steps = nsteps, σ, dE = res.E - E0)
         rprev !== nothing && (J .+= ((r - rprev) - J * dx) * dx' ./ dot(dx, dx))   # Broyden (good) 更新
         dx = -(J \ r)
         smax = maximum(abs, dx); smax > 0.005 && (dx .*= 0.005 / smax)  # 1 回のひずみは 0.5% まで
@@ -235,44 +256,56 @@ end
 
 # 緩和の診断 (Å)．u = 緩和後 − (緩和前の分率座標を緩和後のセルに乗せた位置)
 #   symviol: max_g,j |u(g j) − S_g u(j)| (拘束が効いていれば丸め誤差程度)
-#   far:     Rb からいちばん遠い原子たち (8 Å 以上) の max|u| / max|u|．局所的な歪みなら小さく，相が崩れると 1 に近づく
+#   far:     Rb からの距離が遠い方 20% の原子の max|u| / max|u|．局所的な歪みなら小さく，相が崩れると 1 に近づく
 function relax_diagnostics(L, frac0, frac1, species, ops)
     d = frac1 .- frac0; d .-= round.(d); u = d * L
     umax = maximum(norm.(eachrow(u)))
     symviol = maximum(norm(u[mp[j], :] .- S * u[j, :]) for (S, mp) in ops for j in axes(u, 1))
     mi = mic(L); cart = frac0 * L; rb = findall(==("Rb"), species)
     dist = [minimum(norm(mi(cart[j, :] .- cart[i, :])) for i in rb) for j in axes(cart, 1)]
-    farset = dist .>= 8.0
-    far = any(farset) && umax > 0 ? maximum(norm.(eachrow(u[farset, :]))) / umax : NaN
+    farset = dist .>= quantile(dist, 0.8)
+    far = umax > 0 ? maximum(norm.(eachrow(u[farset, :]))) / umax : 0.0
     (; umax, symviol, far)
 end
 
 function reference_structure(ph, o, pot, species, dir)
-    latp, frac = read_cell(joinpath(o.ref, ph, "cell.txt"))
+    latp, frac = symmetrize_cell(ph, read_cell(joinpath(o.ref, ph, "cell.txt"))...)
     L = o.n .* latp; cart = ideal_positions(latp, frac, o.n)
     write_xyz(joinpath(dir, "initial.xyz"), L, species, cart)
     xyz = joinpath(dir, "structure.xyz")
     if !("Rb" in species)                                                 # 純結晶: 参照の単位胞がすでに緩和構造
         write_xyz(xyz, L, species, cart)
-        return xyz, (; nops = 0, outer = 0, steps = 0, umax = 0.0, symviol = 0.0, far = NaN, dE = 0.0,
-                     abc0 = norm.(eachrow(latp)), abc = norm.(eachrow(latp)))
+        return xyz, (; nops = 0, outer = 0, steps = 0, umax = 0.0, symviol = 0.0, far = 0.0, dE = 0.0,
+                     abc0 = norm.(eachrow(latp)), abc = norm.(eachrow(latp)), σpure = fill(NaN, 6))
     end
+    # 鞍点相 (cubic, tetra, ortho) は，配置が相の点群をすべて保つときだけ拘束で崩れを防げる
+    ops = config_ops(ph, L, cart, species)
+    nS = length(unique(first.(ops)))
+    if ph != "rhombo" && nS < length(site_ops(ph))
+        error("[$ph] この Rb 配置は相の点群 ($(length(site_ops(ph))) 個) のうち $nS 個しか保たないので，鞍点相の崩れを" *
+              "対称性で防げない．相の点群を保つ配置 (例: Rb 2 個を半周期ずらす) を選ぶこと")
+    end
+    # 目標の応力: 同じ n・PME の純結晶 (PME の精度によるずれを差し引き，セルの変化を Rb の効果だけにする)
+    xp = joinpath(dir, "pure.xyz"); write_xyz(xp, L, species_list(o.n, Int[]), cart)
+    sp = setup_forces(xp, pot, dir; cgtol = 1e-7)
+    silent(() -> FMD.Apps.evaluate_forces!(sp.atoms, sp.fs, sp.p))
+    σpure = FMD.Cores.stress(sp.atoms, false) .* UNITS[:GPa]; rm(xp)
     t = time()
     r = open(joinpath(dir, "relax.log"), "w") do io
-        silent(() -> constrained_relax(ph, L, cart, species, pot, dir; logio = io))
+        silent(() -> constrained_relax(ph, L, cart, species, pot, dir; σt = σpure, logio = io))
     end
     rm(joinpath(dir, "relax_current.xyz"); force = true)
     write_xyz(xyz, r.L, species, r.frac * r.L)
-    ops = config_ops(ph, L, cart, species)
-    dg = relax_diagnostics(r.L, r.frac0, r.frac, species, ops)
+    dg = relax_diagnostics(r.L, r.frac0, r.frac, species, r.ops)
     abc0 = norm.(eachrow(L)) ./ o.n; abc = norm.(eachrow(r.L)) ./ o.n
     @printf("  [%s] 拘束つき緩和: 対称操作 %d 個，セル更新 %d 回，FIRE %d ステップ (%.0f s)，ΔE = %.4f eV\n",
             ph, r.nops, r.outer, r.steps, time() - t, r.dE)
-    @printf("  [%s] 擬立方晶 a,b,c %.5f %.5f %.5f → %.5f %.5f %.5f Å，応力 (GPa) %s\n", ph, abc0..., abc...,
-            join((@sprintf("%+.4f", v) for v in r.σ), " "))
-    @printf("  [%s] 変位の最大 %.4f Å，Rb から 8 Å 以上の原子での比 %.3f，対称性の破れ %.1e Å\n", ph, dg.umax, dg.far, dg.symviol)
-    dg.far > 0.3 && @warn "[$ph] Rb から遠い原子まで大きく動いた (対称性を保ったまま相が崩れた可能性)"
-    xyz, (; nops = r.nops, outer = r.outer, steps = r.steps, dg..., dE = r.dE, abc0, abc)
+    @printf("  [%s] 擬立方晶 a,b,c %.5f %.5f %.5f → %.5f %.5f %.5f Å，応力 (GPa) %s (目標 = 純結晶 %s)\n", ph, abc0..., abc...,
+            join((@sprintf("%+.4f", v) for v in r.σ), " "), join((@sprintf("%+.4f", v) for v in σpure), " "))
+    @printf("  [%s] 変位の最大 %.4f Å，Rb から遠い 20%% の原子での比 %.3f，対称性の破れ %.1e Å\n", ph, dg.umax, dg.far, dg.symviol)
+    dg.far > 0.5 && error("[$ph] Rb から遠い原子まで Rb のそばと同じくらい動いた (比 $(round(dg.far; digits = 3)))．対称性を保ったまま相が崩れた")
+    dg.far > 0.3 && @warn "[$ph] Rb から遠い原子もかなり動いた (比 $(round(dg.far; digits = 3)))"
+    xyz, (; nops = r.nops, outer = r.outer, steps = r.steps, dg..., dE = r.dE, abc0, abc, σpure)
 end
 
 silent(f) = with_logger(Logging.ConsoleLogger(stderr, Logging.Warn)) do; f(); end
@@ -487,13 +520,14 @@ function main_sc(args)
         dir = joinpath(o.out, ph); mkpath(dir)
         println("== ", ph, " (", PHASES[ph].name, ")"); flush(stdout)
         jls = joinpath(dir, "fc.jls")
-        meta = (; n = o.n, x = o.x, seed = o.seed, rbcells, ref = abspath(o.ref))
+        meta = (; n = o.n, x = o.x, seed = o.seed, rbcells, ref = abspath(o.ref), delta = o.delta, pot = abspath(o.pot),
+                cell = read(joinpath(o.ref, ph, "cell.txt"), String))                    # 参照の単位胞そのもの (再計算されたら検出)
         fc = if ph in o.reuse && isfile(jls)
             println("  ", jls, " を再利用")
             fc = deserialize(jls)
             haskey(fc, :meta) || error("$jls has no metadata (made by an older version); recompute without --reuse")
-            for k in (:n, :x, :seed, :rbcells, :ref)
-                getfield(fc.meta, k) == getfield(meta, k) || error("--reuse: $jls was made with $k = $(getfield(fc.meta, k)), not $(getfield(meta, k))")
+            for k in (:n, :x, :seed, :rbcells, :ref, :delta, :pot, :cell)
+                getfield(fc.meta, k) == getfield(meta, k) || error("--reuse: $jls was made with a different $k" * (k == :cell ? " (cell.txt changed)" : " ($(getfield(fc.meta, k)) ≠ $(getfield(meta, k)))"))
             end
             fc
         else
@@ -511,9 +545,9 @@ function main_sc(args)
         push!(lines, "# Rb のセル (n1,n2,n3): " * join((string(cellindex(o.n)[c+1]) for c in rbcells), " "))
         push!(lines, @sprintf("# 拘束つき緩和: 対称操作 %d 個，セル更新 %d 回，FIRE %d ステップ，ΔE = %.4f eV；擬立方晶 a,b,c %.5f %.5f %.5f → %.5f %.5f %.5f Å",
                               rel.nops, rel.outer, rel.steps, rel.dE, rel.abc0..., rel.abc...))
-        push!(lines, @sprintf("# 変位の最大 %.4f Å，Rb から 8 Å 以上の原子での比 %.3f (NaN = 該当なし)，対称性の破れ %.1e Å",
+        push!(lines, @sprintf("# 変位の最大 %.4f Å，Rb から遠い 20%% の原子での比 %.3f，対称性の破れ %.1e Å",
                               rel.umax, rel.far, rel.symviol))
-        push!(lines, @sprintf("# 参照構造の残留力 max|F| = %.2e eV/Å (固定した原子を含む)，応力 (GPa, xx yy zz yz xz xy) %s",
+        push!(lines, @sprintf("# 参照構造の残留力 max|F| = %.2e eV/Å ，応力 (GPa, xx yy zz yz xz xy) %s",
                               fc.F0max, join((@sprintf("%+.4f", v) for v in fc.stress), " ")))
         for path in o.paths
             println("  アンフォールド ", path); flush(stdout)
