@@ -4,6 +4,9 @@
 #   julia -t 8 --project=env_mac phonon/phonon_supercell.jl --ref output_result/harmonic_0K_Rb0.00_n10
 #         [--x 0.01] [--n 6] [--seed 1] [--phases cubic,tetra,ortho,rhombo] [--delta 0.01]
 #         [--paths G-X-Mxy-G-Y-Myz-G-R] [--dens 40] [--out output_result/harmonic_sc_Rb0.01_n6_seed1] [--reuse tetra,...]
+#         [--period 0]     (m > 0: Rb を m×m×m ブロックごとに 1 個 (セル n1,n2,n3 がすべて m の倍数) の規則配列にする．x = 1/m³．
+#                           力の定数はブロック内の 5m³ 原子だけを動かし，残りは m 周期の並進で埋める (力の計算が (n/m)³ 分の 1))
+#         [--farmax 0.5]   (緩和の診断で Rb から遠い原子の変位比がこれを超えたら止める．n ≤ 2 では全原子が Rb の近傍なので 1 などに)
 #
 # phonon_harmonic.jl は「すべての単位胞が等価」を使って単位胞 0 の 5 原子だけを動かすが，Rb を置くと並進対称性が
 # 壊れるので，スーパーセルの全原子 N を ±δ ずつ x,y,z に動かす (力の計算 6N 回)．
@@ -20,8 +23,9 @@
 #      対称性を保ったまま崩れる不安定モードは止められないので，Rb から遠い原子の変位 (局所的な歪みなら小さい) を出して確認する．
 #   3. 全原子の有限変位 → 力の定数 Φ (3N×3N)．対称化と音響総和則．linear_response! で ε∞ と原子ごとの Z*．
 #   4. 経路上の各 q で，スーパーセルの動的行列 D(K = q) を作って対角化し，各モードを基本セルの q に射影した重み
-#        W_m(q) = (1/N_cell) Σ_κα |Σ_l e_m(lκα)|²   (Σ_m W_m(q) = 15，純結晶なら q の 15 本だけが W = 1)
-#      を付ける (アンフォールディング)．長距離の双極子–双極子項は phonon_harmonic.jl と同じ Gonze 法を，原子ごとの
+#        W_m(q) = (1/N_cell) Σ_κα |Σ_l e^{iq·δ_lκ} e_m(lκα)|²   (Σ_m W_m(q) = 15，純結晶なら q の 15 本だけが W = 1)
+#      を付ける (アンフォールディング．δ = 理想位置からの緩和変位．射影の位相は理想位置で取る: Boykin & Klimeck,
+#      PRB 71, 115215 の式 (10)–(13))．長距離の双極子–双極子項は phonon_harmonic.jl と同じ Gonze 法を，原子ごとの
 #      Z* とスーパーセルの逆格子で組む (q → 0 の LO–TO 分裂を含む)．
 #
 # 出力 (<out>/<phase>/):
@@ -37,18 +41,21 @@ using Serialization
 function parse_cli_sc(args)
     o = Dict{String,String}("x" => "0.01", "n" => "6", "seed" => "1", "phases" => "cubic,tetra,ortho,rhombo",
                             "delta" => "0.01", "paths" => "G-X-Mxy-G-Y-Myz-G-R", "dens" => "40",
-                            "out" => "", "pot" => joinpath(@__DIR__, "..", "data", "ACEP.jld2"), "ref" => "", "reuse" => "")
+                            "out" => "", "farmax" => "0.5", "period" => "0", "pot" => joinpath(@__DIR__, "..", "data", "ACEP.jld2"), "ref" => "", "reuse" => "")
     i = 1
     while i <= length(args)
         k = replace(args[i], "--" => ""); haskey(o, k) || error("unknown option $(args[i])")
         i < length(args) || error("option $(args[i]) needs a value")
         o[k] = args[i+1]; i += 2
     end
-    x = parse(Float64, o["x"]); n = parse(Int, o["n"]); seed = parse(Int, o["seed"])
-    r = (; x, n, seed, phases = split(o["phases"], ","),
+    x = parse(Float64, o["x"]); n = parse(Int, o["n"]); seed = parse(Int, o["seed"]); period = parse(Int, o["period"])
+    period < 0 && error("--period must be ≥ 0")
+    period > 0 && (n % period == 0 || error("--period $period must divide --n $n"); x = 1 / period^3)
+    r = (; x, n, seed, period, phases = split(o["phases"], ","),
          delta = parse(Float64, o["delta"]), paths = split(o["paths"], ","), dens = parse(Int, o["dens"]),
-         out = isempty(o["out"]) ? @sprintf("output_result/harmonic_sc_Rb%.2f_n%d_seed%d", x, n, seed) : o["out"],
-         pot = o["pot"], ref = o["ref"], reuse = filter(!isempty, split(o["reuse"], ",")))
+         out = isempty(o["out"]) ? (period > 0 ? @sprintf("output_result/harmonic_sc_Rb%.3f_n%d_ordered%d", x, n, period) :
+                                @sprintf("output_result/harmonic_sc_Rb%.2f_n%d_seed%d", x, n, seed)) : o["out"],
+         farmax = parse(Float64, o["farmax"]), pot = o["pot"], ref = o["ref"], reuse = filter(!isempty, split(o["reuse"], ",")))
     isempty(r.ref) && error("--ref <dir> is required (a phonon_harmonic.jl output with <phase>/cell.txt)")
     for ph in r.phases
         haskey(PHASES, ph) || error("unknown phase '$ph'")
@@ -66,6 +73,13 @@ end
 # ----------------------------------------------------------------------------- 構造
 # 原子の並び (id 順): セル c = n1 + n·n2 + n²·n3 (0 始まり)，その中で κ = A, Nb, O1, O2, O3．id = 5c + κ
 cellindex(n) = [(n1, n2, n3) for n3 in 0:n-1 for n2 in 0:n-1 for n1 in 0:n-1]
+# 規則配列: m×m×m ブロックごとに原点のセルを Rb に
+ordered_rb(n, m) = [c - 1 for (c, (a, b, d)) in enumerate(cellindex(n)) if a % m == 0 && b % m == 0 && d % m == 0]
+# セルを t = (t1,t2,t3) だけ並進したときの原子 id の対応 (id = 5c + κ)
+function translate_map(n, t)
+    ci = cellindex(n); idx = Dict(c => k - 1 for (k, c) in enumerate(ci))
+    [5idx[mod.(ci[(j-1)÷5+1] .+ t, n)] + (j - 1) % 5 + 1 for j in 1:5n^3]
+end
 choose_rb(n, x, seed) = sort(randperm(MersenneTwister(seed), n^3)[1:round(Int, x * n^3)] .- 1)   # Rb のセル番号
 species_list(n, rbcells) = [κ == 1 ? (c in rbcells ? "Rb" : "K") : BASIS_SPECIES[κ] for c in 0:n^3-1 for κ in 1:5]
 ideal_positions(latp, frac, n) = reduce(vcat, [((frac[κ, :] .+ [c...])' * latp) for c in cellindex(n) for κ in 1:5])
@@ -303,8 +317,8 @@ function reference_structure(ph, o, pot, species, dir)
     @printf("  [%s] 擬立方晶 a,b,c %.5f %.5f %.5f → %.5f %.5f %.5f Å，応力 (GPa) %s (目標 = 純結晶 %s)\n", ph, abc0..., abc...,
             join((@sprintf("%+.4f", v) for v in r.σ), " "), join((@sprintf("%+.4f", v) for v in σpure), " "))
     @printf("  [%s] 変位の最大 %.4f Å，Rb から遠い 20%% の原子での比 %.3f，対称性の破れ %.1e Å\n", ph, dg.umax, dg.far, dg.symviol)
-    dg.far > 0.5 && error("[$ph] Rb から遠い原子まで Rb のそばと同じくらい動いた (比 $(round(dg.far; digits = 3)))．対称性を保ったまま相が崩れた")
-    dg.far > 0.3 && @warn "[$ph] Rb から遠い原子もかなり動いた (比 $(round(dg.far; digits = 3)))"
+    dg.far > o.farmax && error("[$ph] Rb から遠い原子まで Rb のそばと同じくらい動いた (比 $(round(dg.far; digits = 3)))．対称性を保ったまま相が崩れた")
+    dg.far > 0.6 * o.farmax && @warn "[$ph] Rb から遠い原子もかなり動いた (比 $(round(dg.far; digits = 3)))"
     xyz, (; nops = r.nops, outer = r.outer, steps = r.steps, dg..., dE = r.dE, abc0, abc, σpure)
 end
 
@@ -328,7 +342,12 @@ function sc_force_constants(xyz, o, pot, dir)
     δ = o.delta / BOHR
     Φ = zeros(3N, 3N)                                   # Φ[3(i−1)+α, 3(j−1)+β] = ∂²E/∂u_iα∂u_jβ (Ha/Bohr²)
     t = time(); next = 0.05
-    for i in 1:N, α in 1:3
+    m = get(o, :period, 0)
+    # 動かす原子: 規則配列 (m > 0) ならブロック (セル n1,n2,n3 < m) の 5m³ 個だけ，そうでなければ全原子
+    ci = cellindex(o.n)
+    disp = m > 0 ? [j for j in 1:N if all(ci[(j-1)÷5+1] .< m)] : collect(1:N)
+    nd = length(disp)
+    for (id_, i) in enumerate(disp), α in 1:3
         Fpm = map((+1, -1)) do sgn
             restore!()
             dr = zeros(3); dr[α] = sgn * δ
@@ -339,7 +358,7 @@ function sc_force_constants(xyz, o, pot, dir)
             vec(getF()')                                # (j,β) → 3(j−1)+β
         end
         Φ[3(i-1)+α, :] .= -(Fpm[1] .- Fpm[2]) ./ (2δ)
-        done = (3(i - 1) + α) / 3N
+        done = (3(id_ - 1) + α) / 3nd
         if done >= next
             el = time() - t
             @printf("    有限変位 %3.0f%%  (%.0f s 経過，残り約 %.0f s)\n", 100done, el, el / done * (1 - done)); flush(stdout)
@@ -347,6 +366,17 @@ function sc_force_constants(xyz, o, pot, dir)
         end
     end
     restore!()
+    if m > 0                                            # 残りの行は m 周期の並進で埋める: Φ[T(i), T(j)] = Φ[i, j]
+        k = o.n ÷ m
+        for p in 0:k-1, q in 0:k-1, r in 0:k-1
+            (p, q, r) == (0, 0, 0) && continue
+            tm = translate_map(o.n, m .* (p, q, r))
+            cols = [3(tm[j] - 1) + β for j in 1:N for β in 1:3]
+            for i in disp, α in 1:3
+                Φ[3(tm[i] - 1) + α, cols] .= Φ[3(i - 1) + α, :]
+            end
+        end
+    end
     R = pos0 * L                                        # 参照位置 (Bohr, id 順)
     asr = maximum(abs, [sum(Φ[3(i-1)+α, β:3:end]) for i in 1:N, α in 1:3, β in 1:3])
     for _ in 1:3                                        # 対称化と音響総和則を交互に
@@ -357,7 +387,7 @@ function sc_force_constants(xyz, o, pot, dir)
     end
     Φ .= (Φ .+ Φ') ./ 2
     asr1 = maximum(abs, [sum(Φ[3(i-1)+α, β:3:end]) for i in 1:N, α in 1:3, β in 1:3])
-    @printf("  有限変位 %d 回 (%.0f s)，音響総和則の破れ max|ΣΦ| 補正前 %.2e → 補正後 %.2e Ha/Bohr²\n", 6N, time() - t, asr, asr1); flush(stdout)
+    @printf("  有限変位 %d 回 (%.0f s)，音響総和則の破れ max|ΣΦ| 補正前 %.2e → 補正後 %.2e Ha/Bohr²\n", 6nd, time() - t, asr, asr1); flush(stdout)
 
     # ε∞ と原子ごとの Z*
     at = readatoms(xyz, pot)
@@ -379,14 +409,30 @@ end
 
 # ----------------------------------------------------------------------------- アンフォールド分散
 # 各原子対の最小像 (同距離の像は等分)．d0 = 折り返した差ベクトル，shifts = 同距離の像の格子ずれ (最大 8)
+# どの像が「同距離」かは，実際の位置ではなく理想立方晶の位置 (id = 5c + κ のセル c と BASIS_FRAC) で決める．
+# 実際の位置で決めると，緩和 (Rb のまわり，極性変位) でわずかにずれた半周期の対が片方の像だけに割り振られ，
+# 小さいスーパーセル (n = 2 では多くの対がちょうど半周期) で高対称点の間に偽の不安定分枝が出る．
+# 理想位置 (デカルト, R と同じ単位)．各原子の実際の位置にいちばん近い，理想立方晶の位置 (スーパーセルの格子並進ぶんを合わせる)
+function sc_ideal(R, L)
+    N = size(R, 1); n = round(Int, cbrt(N ÷ 5)); 5n^3 == N || error("sc_ideal: N = $N is not 5n³")
+    Fid = reduce(vcat, [((BASIS_FRAC[κ, :] .+ [c...]) ./ n)' for c in cellindex(n) for κ in 1:5])
+    s = R * inv(L) .- Fid
+    (Fid .+ round.(s)) * L
+end
+
 function sc_images(R, L)
     N = size(R, 1); Linv = inv(L)
+    n = round(Int, cbrt(N ÷ 5)); 5n^3 == N || error("sc_images: N = $N is not 5n³")
+    ci = cellindex(n)
+    Fid = reduce(vcat, [((BASIS_FRAC[κ, :] .+ [c...]) ./ n)' for c in ci for κ in 1:5])   # 理想位置 (分率)
     T = [vec([a, b, c]' * L) for a in -1:1 for b in -1:1 for c in -1:1]
     d0 = zeros(3, N, N); nimg = zeros(Int8, N, N); sh = zeros(Int8, 8, N, N)
     Threads.@threads for j in 1:N
         for i in 1:N
-            local s = vec((R[j, :] .- R[i, :])' * Linv); s .-= round.(s); local d = vec(s' * L)
-            local ln = [norm(d .+ t) for t in T]
+            local s = vec((R[j, :] .- R[i, :])' * Linv); local si = Fid[j, :] .- Fid[i, :]
+            si .-= round.(si); s .-= round.(s .- si)                      # 折り返しも理想位置で決める (実際の差は理想の差のそば)
+            local d = vec(s' * L); local di = vec(si' * L)
+            local ln = [norm(di .+ t) for t in T]
             local mn = minimum(ln)
             local sel = findall(<=(mn + 1e-3), ln)
             length(sel) <= 8 || error("too many equidistant images")
@@ -458,7 +504,7 @@ function sc_gonze_split(fc; Λ = 0.3)
 end
 
 # q (デカルト, Bohr⁻¹) でのスーパーセルの動的行列 → (振動数 THz, 重み W)
-function sc_modes(fcd, img, q; qdir = nothing, mode = "gonze")
+function sc_modes(fcd, img, q; qdir = nothing, mode = "gonze", vectors = false)
     N = size(fcd.R, 1); m = fcd.masses
     ph = zeros(ComplexF64, N, N)
     tq = [cis(dot(q, t)) for t in img.T]
@@ -479,16 +525,94 @@ function sc_modes(fcd, img, q; qdir = nothing, mode = "gonze")
     D ./= sm * sm'
     λ, E = eigen(Hermitian((D + D') / 2))
     f = @. sign(λ) * sqrt(abs(λ)) * THZ
-    # W_m(q) = (1/N_cell) Σ_κα |Σ_l e_m(lκα)|²   (id = 5c + κ)．位置ゲージの D(K = q) の固有ベクトルを，実際の
-    # (緩和した) 位置での平面波 e^{iq·R_lκ} に射影した重み．緩和構造では q → q + G (基本セルの逆格子) で厳密には
-    # 周期的でない (理想位置なら周期的)．経路は第 1 ブリルアンゾーン内なので，この定義で描く．
+    # W_m(q) = (1/N_cell) Σ_κα |Σ_l e^{iq·δ_lκ} e_m(lκα)|²   (id = 5c + κ)．位置ゲージの D(K = q) の固有ベクトル
+    # (実際の位置 x の位相 e^{iq·x} が除いてある) を，理想位置 x⁰ = x − δ での平面波 e^{iq·x⁰} に射影した重み
+    # (Boykin & Klimeck, PRB 71, 115215 の式 (10)–(13)．緩和構造でも和則 Σ_G W(K+G) = 1 と q → q + G の周期性が厳密)．
     nc = N ÷ 5
+    δq = (fcd.R .- sc_ideal(fcd.R, fcd.L)) * q         # q·δ_i
+    ph0 = kron(cis.(δq), ones(3))                      # e^{iq·δ_i} を自由度 (i, α) ごとに
     W = zeros(3N)
     for κ in 1:5, α in 1:3
         rows = [3(5c + κ - 1) + α for c in 0:nc-1]
-        W .+= vec(abs2.(sum(E[rows, :], dims = 1)))
+        W .+= vec(abs2.(sum(ph0[rows] .* E[rows, :], dims = 1)))
     end
-    f, W ./ nc
+    vectors ? (f, W ./ nc, E) : (f, W ./ nc)
+end
+
+# ----------------------------------------------------------------------------- k の広がり (モードごとの診断)
+# Allen, Berlijn, Casavant, Soler, PRB 87, 085322 (2013) の式 (7)–(8) と Sec. IV C の k̄，δk．
+# スーパーセルの波数 K で D(K) を 1 回対角化し，各モード m を K に折り返される基本セルの nc = n³ 個の
+# k = K + G (G = スーパーセルの逆格子，基本セルの逆格子を法として異なるもの) すべてに振り分ける:
+#   W_m(K + G) = (1/nc) Σ_κα |Σ_l e^{−iG·x⁰_lκ} e^{iK·δ_lκ} e_m(lκα)|²   (x⁰ = 理想位置，δ = x − x⁰)
+# 位置ゲージでは D(K + G) = U† D(K) U (U = diag e^{iG·x_i}) なので，これは sc_modes(K + G) の W と同じもの
+# (経路の図と同じ定義．射影は Boykin & Klimeck, PRB 71, 115215 の式 (10)–(13) と同じく理想位置で取る)．
+#   Wsum = Σ_G W_m(K+G)   … 論文の和則 (式 8)．緩和した構造でも厳密に 1
+#   Nk   = Wsum² / Σ_G W²  … k 空間の参加数．1 = 純粋な Bloch 波，nc = k 空間で一様 (実空間で局在)
+#   Ns   = Nk を |h| の殻 (Γ, X, M, R, … 等価な k の星をまとめたもの) で数えたもの．星の中の混ざり
+#          (論文の 1 次元での ±k の定在波に当たる．規則配列では等価な X どうしが実際に混ざる) を数えない
+#   k̄, δk                … |h| (擬立方晶の 2π/a 単位，第 1 BZ に折り返す) の重み付き平均と標準偏差 (論文 Fig. 4, 7 の横棒)
+#   hmax, Wmax           … 最も重みの大きい k とその重み
+#   pRb                  … 質量で重み付けた固有ベクトルのうち Rb 原子に乗っている割合 (Σ_Rb,α |e|²)
+# 縮退したモードの組 (|Δf| < degtol THz) では，組の中で k に合わせた基底に取り直してから上の量を出す (下のコメント)．
+function kspread(fcd, img, latp_bohr, rbatoms; K = zeros(3), qdir = nothing, mode = "gonze", degtol = 1e-3)
+    f, _, E = sc_modes(fcd, img, K; qdir = qdir, mode = mode, vectors = true)
+    kspread_vectors(f, E, fcd.R, fcd.L, latp_bohr, rbatoms; K = K, degtol = degtol)
+end
+
+# 固有ベクトル E (列 = モード，質量重み付き) から．テストで縮退した組の基底を回せるように分けてある
+function kspread_vectors(f, E, R, L, latp_bohr, rbatoms; K = zeros(3), degtol = 1e-3)
+    N = size(R, 1); n = round(Int, cbrt(N ÷ 5)); nc = n^3
+    B = 2π .* inv(L)                                     # 列 = スーパーセルの逆格子ベクトル
+    Gs = [B * [c...] for c in cellindex(n)]              # (0..n−1)³: 基本セルの逆格子を法として異なる nc 個
+    hs = map(Gs) do G
+        h = latp_bohr * (K .+ G) ./ 2π                   # 基本セルの逆格子の分率 (擬立方晶の 2π/a)
+        h .- round.(h)                                   # 第 1 BZ へ (境界 ±1/2 は |h| が同じなのでどちらでもよい)
+    end
+    # 射影の位相は理想位置 x⁰ で取る (Boykin & Klimeck の式 (10)–(13))．位置ゲージの e (e^{iK·x} を除いたもの) に
+    # e^{iK·δ} (δ = x − x⁰) を掛けて理想位置のゲージに直してから，e^{−iG·x⁰} で各 k = K + G に振り分ける
+    R0 = sc_ideal(R, L)
+    E = kron(cis.((R .- R0) * K), ones(3)) .* E          # 原子ごとの位相 (|e|² を使う pRb は変わらない)
+    Ps = [[cis(-dot(G, R0[i, :])) for G in Gs, i in [5c + κ for c in 0:nc-1]] for κ in 1:5]   # 各 nc × nc
+    rows(κ, α) = [3(5c + κ - 1) + α for c in 0:nc-1]
+    # 縮退した組 (|Δf| < degtol THz)
+    o = sortperm(f); groups = Vector{Vector{Int}}(); g0 = 1
+    for i in 2:3N+1
+        (i > 3N || f[o[i]] - f[o[i-1]] > degtol) && (i - g0 > 1 && push!(groups, o[g0:i-1]); g0 = i)
+    end
+    # 組の中の基底は任意なので，k に合わせた基底に取り直す: M_k = (組に制限した k への射影，d×d) として
+    # Σ_k c_k M_k (c_k = 1, 2, …, nc) を対角化する．各モードが 1 つの k に乗る基底があれば (M_k が可換なら) それが選ばれ，
+    # 等価な k の星で縮退しているだけのモードは Nk = 1 になる．元の基底にはよらない
+    if !isempty(groups)
+        for grp in groups
+            d = length(grp); H = zeros(ComplexF64, d, d)
+            for κ in 1:5, α in 1:3
+                A = Ps[κ] * E[rows(κ, α), grp]           # nc × d
+                for k in 1:nc
+                    H .+= k .* (A[k, :] * A[k, :]')     # (A[k,:] は列ベクトル) → ⟨i|P_k|j⟩ の複素共役，固有ベクトルの共役で戻す
+                end
+            end
+            U = eigen(Hermitian((H + H') / 2)).vectors
+            E[:, grp] = E[:, grp] * conj.(U)
+        end
+    end
+    Wk = zeros(nc, 3N)
+    for κ in 1:5, α in 1:3
+        Wk .+= abs2.(Ps[κ] * E[rows(κ, α), :])
+    end
+    Wk ./= nc
+    a = norm.(hs)
+    Wsum = vec(sum(Wk, dims = 1))
+    Nk = Wsum .^ 2 ./ vec(sum(abs2, Wk, dims = 1))
+    shells = unique(round.(a; digits = 6))                # |h| の殻 (Γ, X, M, R, …)
+    S = [round(a[ig]; digits = 6) == sh for sh in shells, ig in 1:nc]   # 殻 × k
+    Ws = S * Wk
+    Ns = Wsum .^ 2 ./ vec(sum(abs2, Ws, dims = 1))
+    kbar = vec(a' * Wk) ./ Wsum
+    dk = sqrt.(max.(vec((a .^ 2)' * Wk) ./ Wsum .- kbar .^ 2, 0.0))
+    imax = [argmax(view(Wk, :, m)) for m in 1:3N]
+    rbrows = isempty(rbatoms) ? Int[] : reduce(vcat, [3(i - 1) .+ (1:3) for i in rbatoms])
+    pRb = isempty(rbrows) ? zeros(3N) : vec(sum(abs2, E[rbrows, :], dims = 1))
+    (; f, Wk, hs, Wsum, Nk, kbar, dk, hmax = hs[imax], Wmax = [Wk[imax[m], m] for m in 1:3N], pRb, groups, Ns)
 end
 
 function unfold_path(fcd, img, path, dens, latp_bohr; mode = "gonze")
@@ -511,7 +635,7 @@ function main_sc(args)
     o = parse_cli_sc(args)
     pot = FMD.loadpotential(o.pot)
     mkpath(o.out)
-    rbcells = choose_rb(o.n, o.x, o.seed)
+    rbcells = o.period > 0 ? ordered_rb(o.n, o.period) : choose_rb(o.n, o.x, o.seed)
     species = species_list(o.n, rbcells)
     nrb = length(rbcells)
     @printf("%d×%d×%d，Rb %d / A サイト %d (x = %.4f)，seed %d，Rb のセル (n1,n2,n3): %s\n", o.n, o.n, o.n, nrb, o.n^3,
@@ -520,14 +644,14 @@ function main_sc(args)
         dir = joinpath(o.out, ph); mkpath(dir)
         println("== ", ph, " (", PHASES[ph].name, ")"); flush(stdout)
         jls = joinpath(dir, "fc.jls")
-        meta = (; n = o.n, x = o.x, seed = o.seed, rbcells, ref = abspath(o.ref), delta = o.delta, pot = abspath(o.pot),
+        meta = (; n = o.n, x = o.x, seed = o.seed, period = o.period, rbcells, ref = abspath(o.ref), delta = o.delta, pot = abspath(o.pot),
                 cell = read(joinpath(o.ref, ph, "cell.txt"), String))                    # 参照の単位胞そのもの (再計算されたら検出)
         fc = if ph in o.reuse && isfile(jls)
             println("  ", jls, " を再利用")
             fc = deserialize(jls)
             haskey(fc, :meta) || error("$jls has no metadata (made by an older version); recompute without --reuse")
-            for k in (:n, :x, :seed, :rbcells, :ref, :delta, :pot, :cell)
-                getfield(fc.meta, k) == getfield(meta, k) || error("--reuse: $jls was made with a different $k" * (k == :cell ? " (cell.txt changed)" : " ($(getfield(fc.meta, k)) ≠ $(getfield(meta, k)))"))
+            for k in (:n, :x, :seed, :period, :rbcells, :ref, :delta, :pot, :cell)
+                get(fc.meta, k, k == :period ? 0 : nothing) == getfield(meta, k) || error("--reuse: $jls was made with a different $k" * (k == :cell ? " (cell.txt changed)" : " ($(getfield(fc.meta, k)) ≠ $(getfield(meta, k)))"))
             end
             fc
         else
@@ -568,6 +692,24 @@ function main_sc(args)
                                       join((@sprintf("%.3g", v) for v in h), ","),
                                       join((@sprintf("%.2f(W=%.2f)", f[mm], W[mm]) for mm in idx[1:min(4, end)]), " ")))
             end
+        end
+        # モードごとの k の広がり (スーパーセルの Γ = 基本セルの (0..n−1)³/n の k 点すべて)．非解析項は擬立方晶 x 方向
+        rbatoms = [5c + 1 for c in rbcells]
+        ks = kspread(fcd, img, latp_bohr, rbatoms; qdir = 2π .* (inv(latp_bohr) * [1.0, 0, 0]))
+        open(joinpath(dir, "kspread_G.tsv"), "w") do io
+            println(io, "# modes of the supercell at its Γ, spread over the $(o.n^3) primitive k = (0..n-1)^3/n (2π/a, pseudocubic, folded to the 1st BZ); NAC along pseudocubic x")
+            println(io, "# Allen et al. PRB 87, 085322: Wsum = Σ_k W (= 1; projected at ideal positions, Boykin & Klimeck PRB 71, 115215), Nk = k-space participation (1 = Bloch, $(o.n^3) = uniform; degenerate modes in a k-adapted basis), Ns = participation over |h| shells, kbar/dk = weighted mean/rms of |h|; pRb = mass-weighted fraction on Rb ($(length(rbatoms)) of $(size(fc.R, 1)) atoms)")
+            println(io, "m\tf\tWsum\tNk\tNs\tkbar\tdk\tWmax\th\tk\tl\tpRb")
+            for m in eachindex(ks.f)
+                @printf(io, "%d\t%.4f\t%.4f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%.5f\n", m, ks.f[m], ks.Wsum[m], ks.Nk[m], ks.Ns[m],
+                        ks.kbar[m], ks.dk[m], ks.Wmax[m], ks.hmax[m]..., ks.pRb[m])
+            end
+        end
+        push!(lines, @sprintf("k の広がり (スーパーセルの Γ，%d 個の k): 和則 Σ_k W = %.4f ± %.4f (最小 %.4f)，k 空間の参加数 Nk 中央値 %.2f，|k| の殻で Ns 中央値 %.2f",
+                              o.n^3, mean(ks.Wsum), std(ks.Wsum), minimum(ks.Wsum), median(ks.Nk), median(ks.Ns)))
+        for m in filter(m -> abs(ks.f[m]) > 0.05, sortperm(ks.f))[1:min(end, 6)]   # 並進 3 モード (f ≈ 0) を除いた低い 6 モード
+            push!(lines, @sprintf("  f %7.3f THz  Nk %6.2f  Ns %5.2f  k̄ %.3f ± %.3f  最大 W %.3f at (%s)  pRb %.4f", ks.f[m], ks.Nk[m], ks.Ns[m], ks.kbar[m],
+                                  ks.dk[m], ks.Wmax[m], join((@sprintf("%.3g", v) for v in ks.hmax[m]), ","), ks.pRb[m]))
         end
         e = fc.einf
         push!(lines, @sprintf("ε∞ (xx yy zz yz xz xy) %.3f %.3f %.3f %.3f %.3f %.3f", e[1,1], e[2,2], e[3,3], e[2,3], e[1,3], e[1,2]))

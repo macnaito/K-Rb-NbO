@@ -12,7 +12,7 @@ dt = 1.0/UNITS[:fs]   # 1 fs
 params = (;
      pot...,
      output_dir = "out",
-     input = joinpath(@__DIR__, "input.xyz"),   # md/input.xyz
+     input = joinpath(@__DIR__, "input0.xyz"),   # md/input.xyz
      backend = Sys.isapple() ? :cpu : :cuda,   # Mac には CUDA GPU が無いので :cpu
      pme_meshsize = 1.0,
      efield = [0.0, 0.0, 0.0],

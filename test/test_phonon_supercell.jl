@@ -3,6 +3,7 @@
 # 2×2×2 (40 原子) で，純結晶なら 5 原子版 (phonon_harmonic.jl) と一致すること，和則，局所緩和を確かめる．
 using Test
 using LinearAlgebra
+using Random
 
 cd(joinpath(@__DIR__, ".."))
 include(joinpath(@__DIR__, "..", "phonon", "phonon_supercell.jl"))
@@ -76,6 +77,17 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         end
     end
 
+    @testset "kspread: 純結晶は Nk = 1，和則 = 1，k は (0..n−1)³/n" begin
+        Lp = lw.fsc.L ./ 2
+        ks = kspread(lw.gsc, lw.imgsc, Lp, Int[]; qdir = qcart(Lp, [1.0, -0.4, 0.7]))
+        @test size(ks.Wk) == (8, 120)
+        @test all(h -> all(v -> isapprox(abs(v), 0.5; atol = 1e-12) || abs(v) < 1e-12, h), ks.hs)   # Γ, X, M, R
+        @test maximum(abs, ks.Wsum .- 1) < 1e-10                    # 理想位置: 論文の式 (8) が厳密
+        @test maximum(abs, ks.Nk .- 1) < 1e-6 && all(ks.Wmax .> 1 - 1e-6) && maximum(abs, ks.Ns .- 1) < 1e-6
+        @test maximum(ks.dk) < 1e-3 && all(ks.pRb .== 0)
+        @test vec(sum(ks.Wk, dims = 2)) ≈ fill(15.0, 8) rtol = 1e-10  # k ごとには Σ_m W = 15
+    end
+
     @testset "スーパーセルと整合する q では Gonze = 素の力の定数" begin
         Lp = lw.fsc.L ./ 2
         for h in ([0.5, 0, 0], [0.5, 0.5, 0], [0.5, 0.5, 0.5], [0, 0, 0])
@@ -86,6 +98,23 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         end
     end
 
+    @testset "規則配列 (--period): ブロックだけ動かして並進で埋めた Φ = 全原子の有限変位" begin
+        @test ordered_rb(6, 2) |> length == 27 && ordered_rb(2, 2) == [0] && ordered_rb(4, 2) == [0, 2, 8, 10, 32, 34, 40, 42]
+        tm = translate_map(2, (1, 0, 0)); @test sort(tm) == 1:40 && tm[1] == 6 && tm[6] == 1
+        ref = joinpath(TMP, "ref_period"); mkpath(joinpath(ref, "cubic")); touch(joinpath(ref, "cubic", "cell.txt"))
+        o4 = parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "4", "--period", "2"])
+        @test o4.x == 0.125 && o4.period == 2
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "6", "--period", "4"])
+        # period 1 (全 A サイトが Rb) なら単位胞の 5 原子だけ動かす．対称性の低い構造で全原子版と比べる
+        dp = joinpath(TMP, "period"); mkpath(dp)
+        xyz = joinpath(dp, "structure.xyz")
+        write_xyz(xyz, 2 .* LOWSYM_L, species_list(2, collect(0:7)), ideal_positions(LOWSYM_L, LOWSYM_F, 2))
+        ff = sc_force_constants(xyz, O2, POT, dp)
+        fb = sc_force_constants(xyz, (; O2..., period = 1), POT, dp)
+        @test maximum(abs, fb.Φ .- ff.Φ) < 1e-5 * maximum(abs, ff.Φ)
+        @test fb.Z ≈ ff.Z && fb.einf ≈ ff.einf
+    end
+
     # ---- Rb を 1 個 (8 個中) 置いた立方晶 (理想位置)
     sp = species_list(2, [4])                                            # id 21 = セル 4 の A サイト
     dcub = joinpath(TMP, "rbcubic"); mkpath(dcub)
@@ -93,6 +122,53 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
     a = 3.9841; write_xyz(xyz, 2a * Matrix(1.0I, 3, 3), sp, ideal_positions(a * Matrix(1.0I, 3, 3), BASIS_FRAC, 2))
     rc = sc_force_constants(xyz, O2, POT, dcub)
     rcg = sc_gonze_split(rc); rci = sc_images(rc.R, rc.L)
+    @testset "kspread: Rb 置換．D(K) から振り分けた W = sc_modes(K + G) の W" begin
+        Lp = rc.L ./ 2
+        K = qcart(Lp, [0.07, 0.11, -0.04])                               # 一般の K (縮退なし)
+        ks = kspread(rcg, rci, Lp, [21]; K = K)
+        @test maximum(abs, ks.Wsum .- 1) < 1e-10                        # 理想位置なので厳密
+        B = 2π .* inv(rc.L)
+        for (ig, c) in enumerate(cellindex(2))
+            fq, Wq = sc_modes(rcg, rci, K .+ B * [c...])
+            @test maximum(abs, fq .- ks.f) < 1e-8
+            @test maximum(abs, Wq .- ks.Wk[ig, :]) < 1e-8
+        end
+        @test any(>(1.5), ks.Nk)                                         # 乱れで k に広がるモードがある
+        @test sum(ks.pRb) ≈ 3 rtol = 1e-10                                 # Rb 1 原子の 3 自由度
+        k0 = kspread(rcg, rci, Lp, [21]; qdir = qcart(Lp, [1, 0, 0]))   # スーパーセルの Γ (非解析項あり) でも和則
+        @test maximum(abs, k0.Wsum .- 1) < 1e-10
+        # 縮退した組の基底をランダムに回しても Nk, Ns, pRb は変わらない (k に合わせた基底に取り直すので)
+        @test !isempty(k0.groups)
+        f0, _, E0 = sc_modes(rcg, rci, zeros(3); qdir = qcart(Lp, [1, 0, 0]), vectors = true)
+        E1 = copy(E0)
+        for g in k0.groups
+            E1[:, g] = E0[:, g] * Matrix(qr(randn(MersenneTwister(3), ComplexF64, length(g), length(g))).Q)
+        end
+        k1 = kspread_vectors(f0, E1, rc.R, rc.L, Lp, [21])
+        @test maximum(abs, k1.Nk .- k0.Nk) < 1e-8 && maximum(abs, k1.Ns .- k0.Ns) < 1e-8 && maximum(abs, k1.pRb .- k0.pRb) < 1e-8
+        @test all(k0.Ns .<= k0.Nk .+ 1e-10)                             # 殻でまとめると参加数は増えない
+    end
+
+    @testset "緩和した位置でも射影は理想位置 (Boykin & Klimeck): 和則・周期性が厳密" begin
+        Lp = rc.L ./ 2
+        δ = 0.04 .* randn(MersenneTwister(7), size(rc.R))                # 緩和を模した変位 (Bohr)
+        @test sc_ideal(rc.R .+ δ, rc.L) ≈ rc.R                             # 理想位置に戻る
+        rd = (; rc..., R = rc.R .+ δ); rdg = sc_gonze_split(rd); rdi = sc_images(rd.R, rd.L)
+        K = qcart(Lp, [0.07, 0.11, -0.04])
+        ks = kspread(rdg, rdi, Lp, [21]; K = K)
+        @test maximum(abs, ks.Wsum .- 1) < 1e-10                        # 実際の位置で射影すると ~1e-2 ずれる
+        B = 2π .* inv(rd.L)
+        for (ig, c) in enumerate(cellindex(2))
+            fq, Wq = sc_modes(rdg, rdi, K .+ B * [c...])
+            @test maximum(abs, Wq .- ks.Wk[ig, :]) < 1e-8
+        end
+        for G in ([1, 0, 0], [0, -1, 1])                                  # 基本セルの逆格子で周期的
+            _, Wa = sc_modes(rdg, rdi, K)
+            _, Wb = sc_modes(rdg, rdi, K .+ qcart(Lp, G))
+            @test Wa ≈ Wb atol = 1e-8
+        end
+    end
+
     @testset "Rb 置換: 和則・音響モード・周期性" begin
         Lp = rc.L ./ 2
         f, W = sc_modes(rcg, rci, zeros(3); qdir = qcart(Lp, [1, 0, 0]))
@@ -232,6 +308,12 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
             for r in rows; byq[parse(Int, r[1])] = get(byq, parse(Int, r[1]), 0.0) + parse(Float64, r[7]); end
             @test length(byq) == length(pathpoints("G-X-Mxy-G-Y-Myz-G-R"; dens = 6)[1])
             @test all(v -> abs(v - 15) < 0.2, values(byq))                # W > 1e-3 だけ書くので 15 からわずかに欠ける
+            kr = [split(l, "\t") for l in readlines(joinpath(out, ph, "kspread_G.tsv")) if !startswith(l, "#") && !startswith(l, "m")]
+            @test length(kr) == 120
+            ws = [parse(Float64, r[3]) for r in kr]
+            @test length(kr[1]) == 12
+            @test all(w -> abs(w - 1) < 0.05, ws)                           # 緩和した位置でも和則はほぼ 1
+            @test occursin("k の広がり", read(joinpath(out, ph, "summary.txt"), String))
         end
         @test isfile(joinpath(out, "cubic", "fc.jls"))
         @test occursin("拘束つき緩和", read(joinpath(out, "rhombo", "summary.txt"), String))

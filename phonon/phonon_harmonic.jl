@@ -339,15 +339,20 @@ function force_constants(latp, frac, o, pot, dir)
 end
 
 # ----------------------------------------------------------------------------- 動的行列
+# 最小像 (同距離の像は等分)．どの像が同距離かは理想立方晶の位置 (id = 5c + κ のセル c と BASIS_FRAC) で決める．
+# 実際の位置 (極性変位を含む) で決めると，半周期のそばの対が片方の像だけに割り振られ，像の選び方が
+# 相ごとの微小な変位で不連続に変わる (phonon_supercell.jl の sc_images と同じ規則)．
 function images(fc)
     N = size(fc.R, 1); L = fc.Lsup; Linv = inv(L)
+    n = round(Int, cbrt(fc.ncell)); 5n^3 == N || error("images: N = $N is not 5n³")
+    Fid = reduce(vcat, [((BASIS_FRAC[κ, :] .+ [n1, n2, n3]) ./ n)' for n3 in 0:n-1 for n2 in 0:n-1 for n1 in 0:n-1 for κ in 1:5])
     img = Matrix{Vector{Tuple{Vector{Float64},Float64}}}(undef, 5, N)
     shifts = [[a, b, c] for a in -1:1 for b in -1:1 for c in -1:1]
     for κ in 1:5, j in 1:N
-        d = fc.R[j, :] .- fc.R[κ, :]
-        s = vec(d' * Linv); s .-= round.(s); d = vec(s' * L)
+        si = Fid[j, :] .- Fid[κ, :]; si .-= round.(si)
+        s = vec((fc.R[j, :] .- fc.R[κ, :])' * Linv); s .-= round.(s .- si); d = vec(s' * L)
         cands = [d .+ vec(t' * L) for t in shifts]
-        ln = norm.(cands); m = minimum(ln)
+        ln = norm.([vec((si .+ t)' * L) for t in shifts]); m = minimum(ln)
         sel = cands[ln .<= m + 1e-3]
         img[κ, j] = [(v, 1 / length(sel)) for v in sel]
     end
