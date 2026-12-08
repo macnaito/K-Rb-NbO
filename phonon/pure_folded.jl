@@ -1,7 +1,8 @@
 # 純 KNbO₃ (5 原子) の分散を，Rb の規則配列の基本セルへ折り返した分枝 (q と q + G，G = その配列の逆格子ベクトル) として書く．
 # phonon_supercell.jl --order rocksalt の prim_<path>.tsv (30 本) と同じ数え方で比べるため．
 #
-#   julia -t 8 --project=env_mac phonon/pure_folded.jl --ref output_result/harmonic_0K_Rb0.00_n10 [--n 10] [--phases cubic]
+#   (Mac では --project=env_mac．env_mac は ../FMD.jl を使い，MPI を同梱の MPICH_jll にした Mac 用環境)
+#   julia -t 8 --project=<FMD の入った環境> phonon/pure_folded.jl --ref output_result/harmonic_0K_Rb0.00_n10 [--n 10] [--phases cubic]
 #         [--order rocksalt]
 # 出力: <ref>/folded_<order>_<path>.tsv (phase x h k l f1..f30)．q + G の 15 本と q の 15 本をまとめて昇順に並べたもの
 include(joinpath(@__DIR__, "phonon_harmonic.jl"))
