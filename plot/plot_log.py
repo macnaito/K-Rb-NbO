@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """FMD の NPT-MD 出力 out/log.txt をグラフにする（標準ライブラリだけで動く）．
 
-使い方（KNO フォルダで）:
-    python3 plot_log.py                 # out/log.txt → out/log_plot.html
-    python3 plot_log.py out2/log.txt    # 別の出力フォルダ
+使い方（リポジトリ直下で）:
+    python3 plot/plot_log.py                 # out/log.txt → out/log_plot.html
+    python3 plot/plot_log.py out2/log.txt    # 別の出力フォルダ
 
 log.txt の列（FMD.jl/src/Apps/NPT.jl が毎ステップ 1 行書く）:
     temp(K) | lattice 9 成分(Å, 列優先) | dipole 3 (e·Å) | dipole_phys 3 (e·Å)
