@@ -416,7 +416,10 @@ function sc_force_constants(xyz, o, pot, dir)
     # 埋めた並進 (m 周期) 以外 (rocksalt の (1,1,0) 型など) でも D(q) が並進と可換になり，基本セルの分散 P'DP が厳密になる
     perms = sc_translation_perms(xyz, R, L, o.n)
     tviol = sc_translation_violation(Φ, perms)
-    length(perms) > 1 && (Φ .= sum(Φ[p, p] for p in perms) ./ length(perms))
+    if length(perms) > 1
+        acc = zeros(size(Φ)); for p in perms; acc .+= view(Φ, p, p); end
+        Φ .= acc ./ length(perms)
+    end
     asr = maximum(abs, [sum(Φ[3(i-1)+α, β:3:end]) for i in 1:N, α in 1:3, β in 1:3])
     for _ in 1:3                                        # 対称化と音響総和則を交互に
         Φ .= (Φ .+ Φ') ./ 2
@@ -445,7 +448,8 @@ function sc_force_constants(xyz, o, pot, dir)
     end
     for α in 1:3, β in 1:3; Z[:, α, β] .-= mean(Z[:, α, β]); end   # 総和則 (電荷中性)
     ap = [p[3:3:end] .÷ 3 for p in perms]               # 原子の置換
-    Z .= sum(Z[a, :, :] for a in ap) ./ length(ap)       # Z* も並進で平均 (双極子項も並進と可換に)
+    Zs = zeros(size(Z)); for a in ap; Zs .+= view(Z, a, :, :); end
+    Z .= Zs ./ length(ap)                               # Z* も並進で平均 (双極子項も並進と可換に)
     (; Φ, masses, R, L, Z, einf, n = o.n, F0max = maximum(abs, F0) * UNITS[:eV] / BOHR, stress = σ, tviol)
 end
 
@@ -466,7 +470,13 @@ function sc_translation_perms(xyz, R, L, n)
         [3(tm[j] - 1) + β for j in 1:N for β in 1:3]
     end
 end
-sc_translation_violation(Φ, perms) = maximum(maximum(abs, view(Φ, p, p) .- Φ) for p in perms)
+function sc_translation_violation(Φ, perms)
+    v = 0.0
+    for p in perms, b in axes(Φ, 2), a in axes(Φ, 1)
+        v = max(v, abs(Φ[p[a], p[b]] - Φ[a, b]))
+    end
+    v
+end
 
 # ----------------------------------------------------------------------------- アンフォールド分散
 # 各原子対の最小像 (同距離の像は等分)．d0 = 折り返した差ベクトル，shifts = 同距離の像の格子ずれ (最大 8)
@@ -764,6 +774,7 @@ function main_sc(args)
             println("  ", jls, " を再利用")
             fc = deserialize(jls)
             haskey(fc, :meta) || error("$jls has no metadata (made by an older version); recompute without --reuse")
+            haskey(fc, :tviol) || error("$jls was made before Φ and Z* were averaged over the Rb-ordering translations (Issue #20); recompute without --reuse")
             for k in (:n, :x, :seed, :period, :order, :rbcells, :ref, :delta, :pot, :cell)
                 get(fc.meta, k, k == :period ? 0 : k == :order ? "" : nothing) == getfield(meta, k) || error("--reuse: $jls was made with a different $k" * (k == :cell ? " (cell.txt changed)" : " ($(getfield(fc.meta, k)) ≠ $(getfield(meta, k)))"))
             end

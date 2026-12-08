@@ -4,6 +4,7 @@
 using Test
 using LinearAlgebra
 using Random
+using Serialization
 
 cd(joinpath(@__DIR__, ".."))
 include(joinpath(@__DIR__, "..", "phonon", "phonon_supercell.jl"))
@@ -392,6 +393,21 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
                                              "--dens", "6", "--out", out, "--reuse", "cubic"])
         @test_throws ErrorException main_sc(["--ref", ref, "--n", "2", "--x", "0.125", "--phases", "cubic",   # fc.jls が無い
                                              "--dens", "6", "--out", joinpath(TMP, "sc_none"), "--reuse", "cubic"])
+        # 並進で平均する前の版の fc.jls (tviol が無い) は --reuse で使わない
+        fold = deserialize(joinpath(out, "cubic", "fc.jls"))
+        outold = joinpath(TMP, "sc_old"); mkpath(joinpath(outold, "cubic"))
+        serialize(joinpath(outold, "cubic", "fc.jls"), Base.structdiff(fold, NamedTuple{(:tviol,)}))
+        @test_throws ErrorException main_sc(["--ref", ref, "--n", "2", "--x", "0.125", "--phases", "cubic",
+                                             "--dens", "6", "--out", outold, "--reuse", "cubic"])
+        # rocksalt を拘束つき緩和から通す: 緩和した構造が並進 4 個で不変 (sc_translation_perms がエラーにならない)，prim の 30 分枝
+        outrs = joinpath(TMP, "sc_rs")
+        main_sc(["--ref", ref, "--n", "2", "--order", "rocksalt", "--phases", "rhombo", "--paths", "G-X-Mxy-G-R-X", "--dens", "4", "--farmax", "1", "--out", outrs])   # n = 2 は全原子が Rb の近傍
+        frs = deserialize(joinpath(outrs, "rhombo", "fc.jls"))
+        @test frs.meta.nops > 0 && frs.meta.umax > 1e-3                   # 実際に緩和した
+        @test sc_translation_violation(frs.Φ, sc_translation_perms(joinpath(outrs, "rhombo", "structure.xyz"), frs.R, frs.L, 2)) <
+              1e-12 * maximum(abs, frs.Φ)
+        prow = [l for l in readlines(joinpath(outrs, "rhombo", "prim_$(PATHFILE["G-X-Mxy-G-R-X"]).tsv")) if !startswith(l, "#") && !startswith(l, "iq")]
+        @test !isempty(prow) && all(r -> length(split(r, "\t")) == 5 + 30, prow)
         png = joinpath(out, "rhombo.png")
         run(`python3 phonon/plot_unfolded.py $out --phase rhombo --path aniso -o $png`)
         @test filesize(png) > 0
