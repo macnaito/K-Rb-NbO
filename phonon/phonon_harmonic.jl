@@ -1,13 +1,13 @@
 # 0 K 調和近似のフォノン分散 (有限変位法)．KNbO₃ (5 原子の擬立方晶単位胞) の 4 相．
 #
 #   (Mac では --project=env_mac．env_mac は ../FMD.jl を使い，MPI を同梱の MPICH_jll にした Mac 用環境)
-#   julia -t 4 --project=<FMD の入った環境> phonon_harmonic.jl [--phases cubic,tetra,ortho,rhombo] [--n 6]
+#   julia -t 4 --project=<FMD の入った環境> phonon/phonon_harmonic.jl [--phases cubic,tetra,ortho,rhombo] [--n 6]
 #         [--delta 0.01] [--out output_result/harmonic_0K_Rb0.00]
 #         [--xrb 0.10]   ← 仮想結晶 (質量だけ Rb を混ぜる．力の定数・構造は KNbO₃ のまま．Rb 置換の「質量の効果」の切り分け用)
 #         [--relax-only true]   ← 4 相の初期構造と 0 K 緩和構造だけ作って終わる (力の定数・分散は計算しない)
 #
 # 構造だけ欲しいとき:
-#   julia --project=<FMD の入った環境> phonon_harmonic.jl --relax-only true --out output_result/structures_0K_Rb0.00
+#   julia --project=<FMD の入った環境> phonon/phonon_harmonic.jl --relax-only true --out output_result/structures_0K_Rb0.00
 #
 # 手順 (相ごと):
 #   1. n×n×n スーパーセルを作り，分極方向へ少しずらした初期構造から FIRE で 0 K 緩和 (原子 + セル, 応力 0)．
@@ -18,6 +18,7 @@
 #      長距離の 1/r³ の尾と Γ 近傍の LO–TO 分裂を入れる (--nac gonze|wang|false; wang だと Γ 近くに偽の虚数が出る)．
 #   5. q の経路に沿って動的行列を対角化．負の ω² は虚数振動数として負で表す (不安定モード)．
 #
+# リポジトリ直下で実行する想定 (--out の既定 output_result/... は実行したフォルダからの相対パス)．
 # 出力 (<out>/):
 #   <phase>/initial_cell.xyz  初期構造の単位胞 (5 原子, extxyz)．立方晶 a0 で，Nb を分極方向へ +0.06 Å，O を −0.03 Å
 #   <phase>/relaxed_cell.xyz  0 K 緩和後の単位胞 (5 原子, extxyz)．energy は 1 式量あたり (eV)
@@ -40,7 +41,7 @@ const THZ = 1 / (2π * UNITS[:second] * 1e12) # ω (a.u.) → f (THz)
 # ----------------------------------------------------------------------------- CLI
 function parse_cli(args)
     o = Dict{String,String}("phases" => "cubic,tetra,ortho,rhombo", "n" => "6", "delta" => "0.01",
-                            "out" => "output_result/harmonic_0K_Rb0.00", "pot" => "./ACEP.jld2",
+                            "out" => "output_result/harmonic_0K_Rb0.00", "pot" => joinpath(@__DIR__, "..", "data", "ACEP.jld2"),
                             "a0" => "4.0", "reuse" => "", "nac" => "gonze", "xrb" => "0", "relax-only" => "false")
     i = 1
     while i <= length(args)
@@ -338,15 +339,20 @@ function force_constants(latp, frac, o, pot, dir)
 end
 
 # ----------------------------------------------------------------------------- 動的行列
+# 最小像 (同距離の像は等分)．どの像が同距離かは理想立方晶の位置 (id = 5c + κ のセル c と BASIS_FRAC) で決める．
+# 実際の位置 (極性変位を含む) で決めると，半周期のそばの対が片方の像だけに割り振られ，像の選び方が
+# 相ごとの微小な変位で不連続に変わる (phonon_supercell.jl の sc_images と同じ規則)．
 function images(fc)
     N = size(fc.R, 1); L = fc.Lsup; Linv = inv(L)
+    n = round(Int, cbrt(fc.ncell)); 5n^3 == N || error("images: N = $N is not 5n³")
+    Fid = reduce(vcat, [((BASIS_FRAC[κ, :] .+ [n1, n2, n3]) ./ n)' for n3 in 0:n-1 for n2 in 0:n-1 for n1 in 0:n-1 for κ in 1:5])
     img = Matrix{Vector{Tuple{Vector{Float64},Float64}}}(undef, 5, N)
     shifts = [[a, b, c] for a in -1:1 for b in -1:1 for c in -1:1]
     for κ in 1:5, j in 1:N
-        d = fc.R[j, :] .- fc.R[κ, :]
-        s = vec(d' * Linv); s .-= round.(s); d = vec(s' * L)
+        si = Fid[j, :] .- Fid[κ, :]; si .-= round.(si)
+        s = vec((fc.R[j, :] .- fc.R[κ, :])' * Linv); s .-= round.(s .- si); d = vec(s' * L)
         cands = [d .+ vec(t' * L) for t in shifts]
-        ln = norm.(cands); m = minimum(ln)
+        ln = norm.([vec((si .+ t)' * L) for t in shifts]); m = minimum(ln)
         sel = cands[ln .<= m + 1e-3]
         img[κ, j] = [(v, 1 / length(sel)) for v in sel]
     end

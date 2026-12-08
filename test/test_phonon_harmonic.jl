@@ -6,9 +6,9 @@ using Test
 using LinearAlgebra
 
 cd(joinpath(@__DIR__, ".."))
-include(joinpath(@__DIR__, "..", "phonon_harmonic.jl"))
+include(joinpath(@__DIR__, "..", "phonon", "phonon_harmonic.jl"))
 
-const POT = FMD.loadpotential("./ACEP.jld2")
+const POT = FMD.loadpotential(joinpath(@__DIR__, "..", "data", "ACEP.jld2"))
 const TMP = mktempdir()
 
 # q = (h,k,l) (2π/a 単位) の振動数 (THz, 昇順)
@@ -193,7 +193,7 @@ const HCOM2 = [[0, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [0, 0, 0.5], [0.5, 0.5, 0], 
         fΓ = parse.(Float64, rows[1][6:end])
         @test fΓ ≈ freqs(c2.gz, c2.img, [0, 0, 0]; qdir = [1, 0, 0], mode = "gonze") atol = 2e-4
         png = joinpath(out, "cubic.png")
-        run(`python3 plot_dispersion.py --phase cubic --path cubic --unit meV $out:test -o $png`)
+        run(`python3 phonon/plot_dispersion.py --phase cubic --path cubic --unit meV $out:test -o $png`)
         @test filesize(png) > 0
         # 未知の相は書き出さずにエラー
         @test_throws ErrorException main(["--phases", "cubic,foo", "--n", "2", "--out", joinpath(TMP, "bad")])

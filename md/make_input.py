@@ -12,9 +12,9 @@ Writes an extxyz in the same layout as the bundled input.xyz:
   random.Random(seed); the same (n, rb, seed) always gives the same file
 
 Usage:
-    python3 make_input.py                         # 8^3, x=0.10 (51 Rb), seed 0 -> input.xyz
-    python3 make_input.py --rb 0.2 --seed 3 -o x20.xyz
-    python3 make_input.py --nrb 51                # exact Rb count instead of a fraction
+    python3 md/make_input.py                      # 8^3, x=0.10 (51 Rb), seed 0 -> md/input.xyz
+    python3 md/make_input.py --rb 0.2 --seed 3 -o x20.xyz
+    python3 md/make_input.py --nrb 51                # exact Rb count instead of a fraction
 """
 import argparse
 import os
@@ -45,7 +45,8 @@ def main():
     g.add_argument("--nrb", type=int, default=None,
                    help="exact number of Rb atoms (overrides --rb)")
     p.add_argument("--seed", type=int, default=0, help="RNG seed (default 0)")
-    p.add_argument("-o", default="input.xyz", help="output file (default input.xyz)")
+    p.add_argument("-o", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "input.xyz"),
+                   help="output file (default: input.xyz next to this script, i.e. md/input.xyz read by md.jl; with -f this replaces the bundled md/input.xyz)")
     p.add_argument("-f", "--force", action="store_true",
                    help="overwrite the output file if it exists")
     args = p.parse_args()
