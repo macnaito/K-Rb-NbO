@@ -6,6 +6,9 @@
 #         [--paths G-X-Mxy-G-Y-Myz-G-R] [--dens 40] [--out output_result/harmonic_sc_Rb0.01_n6_seed1] [--reuse tetra,...]
 #         [--period 0]     (m > 0: Rb を m×m×m ブロックごとに 1 個 (セル n1,n2,n3 がすべて m の倍数) の規則配列にする．x = 1/m³．
 #                           力の定数はブロック内の 5m³ 原子だけを動かし，残りは m 周期の並進で埋める (力の計算が (n/m)³ 分の 1))
+#         [--order rocksalt] (x = 1/2 の規則配列: セル (n1,n2,n3) の n1+n2+n3 が偶数の A サイトを Rb ([111] 方向に K/Rb が交互)．
+#                           全相の点群を保ち，基本セルは 2 単位胞 (fcc 格子 (0,1,1),(1,0,1),(1,1,0)，10 原子)．n は偶数．
+#                           n > 2 では --period 2 と同じく 2×2×2 ブロックの 40 原子だけを動かし，残りは並進で埋める)
 #         [--farmax 0.5]   (緩和の診断で Rb から遠い原子の変位比がこれを超えたら止める．n ≤ 2 では全原子が Rb の近傍なので 1 などに)
 #
 # phonon_harmonic.jl は「すべての単位胞が等価」を使って単位胞 0 の 5 原子だけを動かすが，Rb を置くと並進対称性が
@@ -33,6 +36,8 @@
 #   relax.log                    拘束つき緩和の履歴
 #   fc.jls                       力の定数・Z*・ε∞ など (Serialization．--reuse でアンフォールドだけやり直せる)
 #   unfolded_<path>.tsv          q ごとのモード (f THz, 重み W > 1e-3 のものだけ)
+#   prim_<path>.tsv              Rb 配置の並進群で決まる基本セル (規則配列のとき．rocksalt なら 10 原子) の分散 (全 3N_prim 本．
+#                                重みなし．スーパーセルの D(K = q) を並進で不変な部分空間 = 基本セルの Bloch 関数に制限したもの)
 #   summary.txt                  Rb の位置，残留力・応力，高対称点の低い分枝
 include(joinpath(@__DIR__, "phonon_harmonic.jl"))
 using Random
@@ -41,7 +46,7 @@ using Serialization
 function parse_cli_sc(args)
     o = Dict{String,String}("x" => "0.01", "n" => "6", "seed" => "1", "phases" => "cubic,tetra,ortho,rhombo",
                             "delta" => "0.01", "paths" => "G-X-Mxy-G-Y-Myz-G-R", "dens" => "40",
-                            "out" => "", "farmax" => "0.5", "period" => "0", "pot" => joinpath(@__DIR__, "..", "data", "ACEP.jld2"), "ref" => "", "reuse" => "")
+                            "out" => "", "farmax" => "0.5", "period" => "0", "order" => "", "pot" => joinpath(@__DIR__, "..", "data", "ACEP.jld2"), "ref" => "", "reuse" => "")
     i = 1
     while i <= length(args)
         k = replace(args[i], "--" => ""); haskey(o, k) || error("unknown option $(args[i])")
@@ -51,9 +56,16 @@ function parse_cli_sc(args)
     x = parse(Float64, o["x"]); n = parse(Int, o["n"]); seed = parse(Int, o["seed"]); period = parse(Int, o["period"])
     period < 0 && error("--period must be ≥ 0")
     period > 0 && (n % period == 0 || error("--period $period must divide --n $n"); x = 1 / period^3)
-    r = (; x, n, seed, period, phases = split(o["phases"], ","),
+    order = o["order"]
+    order in ("", "rocksalt") || error("--order must be rocksalt")
+    if order == "rocksalt"
+        period == 0 || error("--order and --period are exclusive")
+        iseven(n) || error("--order rocksalt needs an even --n")
+        x = 0.5
+    end
+    r = (; x, n, seed, period, order, phases = split(o["phases"], ","),
          delta = parse(Float64, o["delta"]), paths = split(o["paths"], ","), dens = parse(Int, o["dens"]),
-         out = isempty(o["out"]) ? (period > 0 ? @sprintf("output_result/harmonic_sc_Rb%.3f_n%d_ordered%d", x, n, period) :
+         out = isempty(o["out"]) ? (order == "rocksalt" ? @sprintf("output_result/harmonic_sc_Rb0.500_n%d_rocksalt", n) : period > 0 ? @sprintf("output_result/harmonic_sc_Rb%.3f_n%d_ordered%d", x, n, period) :
                                 @sprintf("output_result/harmonic_sc_Rb%.2f_n%d_seed%d", x, n, seed)) : o["out"],
          farmax = parse(Float64, o["farmax"]), pot = o["pot"], ref = o["ref"], reuse = filter(!isempty, split(o["reuse"], ",")))
     isempty(r.ref) && error("--ref <dir> is required (a phonon_harmonic.jl output with <phase>/cell.txt)")
@@ -75,6 +87,13 @@ end
 cellindex(n) = [(n1, n2, n3) for n3 in 0:n-1 for n2 in 0:n-1 for n1 in 0:n-1]
 # 規則配列: m×m×m ブロックごとに原点のセルを Rb に
 ordered_rb(n, m) = [c - 1 for (c, (a, b, d)) in enumerate(cellindex(n)) if a % m == 0 && b % m == 0 && d % m == 0]
+# rocksalt 型 (x = 1/2): n1 + n2 + n3 が偶数のセルを Rb に
+rocksalt_rb(n) = [c - 1 for (c, (a, b, d)) in enumerate(cellindex(n)) if iseven(a + b + d)]
+# Rb 配置を自分に移すセルの並進 t (0..n−1)³ (純結晶ならすべて)．個数 = n³ / (基本セルの単位胞の数)
+function rb_translations(n, rbcells)
+    ci = cellindex(n); S = Set(ci[c+1] for c in rbcells)
+    [t for t in ci if Set(mod.(c .+ t, n) for c in S) == S]
+end
 # セルを t = (t1,t2,t3) だけ並進したときの原子 id の対応 (id = 5c + κ)
 function translate_map(n, t)
     ci = cellindex(n); idx = Dict(c => k - 1 for (k, c) in enumerate(ci))
@@ -343,6 +362,7 @@ function sc_force_constants(xyz, o, pot, dir)
     Φ = zeros(3N, 3N)                                   # Φ[3(i−1)+α, 3(j−1)+β] = ∂²E/∂u_iα∂u_jβ (Ha/Bohr²)
     t = time(); next = 0.05
     m = get(o, :period, 0)
+    m == 0 && get(o, :order, "") == "rocksalt" && o.n > 2 && (m = 2)   # rocksalt も 2×2×2 周期 (ブロックだけ動かす)
     # 動かす原子: 規則配列 (m > 0) ならブロック (セル n1,n2,n3 < m) の 5m³ 個だけ，そうでなければ全原子
     ci = cellindex(o.n)
     disp = m > 0 ? [j for j in 1:N if all(ci[(j-1)÷5+1] .< m)] : collect(1:N)
@@ -503,9 +523,9 @@ function sc_gonze_split(fc; Λ = 0.3)
     (; fc..., Φ = fc.Φ .- real(C0), dd)
 end
 
-# q (デカルト, Bohr⁻¹) でのスーパーセルの動的行列 → (振動数 THz, 重み W)
-function sc_modes(fcd, img, q; qdir = nothing, mode = "gonze", vectors = false)
-    N = size(fcd.R, 1); m = fcd.masses
+# q (デカルト, Bohr⁻¹) でのスーパーセルの動的行列 (質量重み付き，位置ゲージ: 実際の位置の位相 e^{iq·x} を除いたもの)
+function sc_dynmat(fcd, img, q; qdir = nothing, mode = "gonze")
+    N = size(fcd.R, 1)
     ph = zeros(ComplexF64, N, N)
     tq = [cis(dot(q, t)) for t in img.T]
     Threads.@threads for j in 1:N
@@ -516,6 +536,7 @@ function sc_modes(fcd, img, q; qdir = nothing, mode = "gonze", vectors = false)
         end
     end
     D = mode == "gonze" ? sc_cdd(fcd, fcd.dd, q; qdir = qdir) : zeros(ComplexF64, 3N, 3N)
+    m = fcd.masses
     Threads.@threads for j in 1:N
         for i in 1:N, α in 1:3, β in 1:3
             D[3(i-1)+α, 3(j-1)+β] += fcd.Φ[3(i-1)+α, 3(j-1)+β] * ph[i, j]
@@ -523,8 +544,21 @@ function sc_modes(fcd, img, q; qdir = nothing, mode = "gonze", vectors = false)
     end
     sm = sqrt.(kron(m, ones(3)))
     D ./= sm * sm'
+    D
+end
+
+# q (デカルト, Bohr⁻¹) でのスーパーセルの動的行列 → (振動数 THz, 重み W)
+function sc_modes(fcd, img, q; qdir = nothing, mode = "gonze", vectors = false)
+    N = size(fcd.R, 1)
+    D = sc_dynmat(fcd, img, q; qdir, mode)
     λ, E = eigen(Hermitian((D + D') / 2))
     f = @. sign(λ) * sqrt(abs(λ)) * THZ
+    W = unfold_weights(fcd, q, E)
+    vectors ? (f, W, E) : (f, W)
+end
+
+function unfold_weights(fcd, q, E)
+    N = size(fcd.R, 1)
     # W_m(q) = (1/N_cell) Σ_κα |Σ_l e^{iq·δ_lκ} e_m(lκα)|²   (id = 5c + κ)．位置ゲージの D(K = q) の固有ベクトル
     # (実際の位置 x の位相 e^{iq·x} が除いてある) を，理想位置 x⁰ = x − δ での平面波 e^{iq·x⁰} に射影した重み
     # (Boykin & Klimeck, PRB 71, 115215 の式 (10)–(13)．緩和構造でも和則 Σ_G W(K+G) = 1 と q → q + G の周期性が厳密)．
@@ -536,7 +570,7 @@ function sc_modes(fcd, img, q; qdir = nothing, mode = "gonze", vectors = false)
         rows = [3(5c + κ - 1) + α for c in 0:nc-1]
         W .+= vec(abs2.(sum(ph0[rows] .* E[rows, :], dims = 1)))
     end
-    vectors ? (f, W ./ nc, E) : (f, W ./ nc)
+    W ./ nc
 end
 
 # ----------------------------------------------------------------------------- k の広がり (モードごとの診断)
@@ -615,16 +649,49 @@ function kspread_vectors(f, E, R, L, latp_bohr, rbatoms; K = zeros(3), degtol = 
     (; f, Wk, hs, Wsum, Nk, kbar, dk, hmax = hs[imax], Wmax = [Wk[imax[m], m] for m in 1:3N], pRb, groups, Ns)
 end
 
-function unfold_path(fcd, img, path, dens, latp_bohr; mode = "gonze")
+# ----------------------------------------------------------------------------- 規則配列の基本セル
+# Rb 配置の並進群 ts (rb_translations) で原子を軌道に分け，各軌道で一様な (位置ゲージで) 変位の基底 P (3N × 3N_prim)．
+# 位置ゲージの D(K = q) は ts の並進と可換なので，P' D(q) P が基本セル (N_prim = N / |ts| 原子) の波数 q の動的行列
+# (固有値は D(q) の固有値の一部．ほかは q + G (G = 基本セルの逆格子 ∖ スーパーセルの逆格子) の基本セルの分枝)
+function prim_projector(n, ts)
+    ci = cellindex(n); idx = Dict(c => k - 1 for (k, c) in enumerate(ci))
+    reps = Int[]; seen = falses(n^3)
+    for (k, c) in enumerate(ci)
+        seen[k] && continue
+        push!(reps, k - 1)
+        for t in ts; seen[idx[mod.(c .+ t, n)] + 1] = true; end
+    end
+    length(reps) * length(ts) == n^3 || error("prim_projector: translations do not form a group")
+    P = zeros(15n^3, 15length(reps)); w = 1 / sqrt(length(ts))
+    for (r, c0) in enumerate(reps), κ in 1:5, α in 1:3
+        col = 15(r - 1) + 3(κ - 1) + α
+        for t in ts
+            j = 5idx[mod.(ci[c0+1] .+ t, n)] + κ
+            P[3(j-1)+α, col] = w
+        end
+    end
+    P, reps
+end
+
+function unfold_path(fcd, img, path, dens, latp_bohr; mode = "gonze", P = nothing)
     pts, ticks = pathpoints(path; dens = dens)
     Linvp = inv(latp_bohr)
-    out = Vector{Tuple{Float64,Vector{Float64},Vector{Float64},Vector{Float64}}}(undef, length(pts))
+    out = Vector{Tuple{Float64,Vector{Float64},Vector{Float64},Vector{Float64},Vector{Float64}}}(undef, length(pts))
     t = time()
     for (k, (x, h, dirh, _)) in enumerate(pts)
         q = 2π .* (Linvp * h)
         qd = 2π .* (Linvp * dirh)                         # 非解析項の向き = 区間の向き
-        f, W = sc_modes(fcd, img, q; qdir = qd, mode = mode)
-        out[k] = (x, h, f, W)
+        D = sc_dynmat(fcd, img, q; qdir = qd, mode = mode)
+        λ, E = eigen(Hermitian((D + D') / 2))
+        f = @. sign(λ) * sqrt(abs(λ)) * THZ
+        W = unfold_weights(fcd, q, E)
+        fp = if P === nothing
+            Float64[]
+        else
+            Dp = P' * D * P; λp = eigvals(Hermitian((Dp + Dp') / 2))
+            @. sign(λp) * sqrt(abs(λp)) * THZ
+        end
+        out[k] = (x, h, f, W, fp)
         k == 1 && (@printf("    1 点目 %.0f s → 全 %d 点で約 %.0f s\n", time() - t, length(pts), (time() - t) * length(pts)); flush(stdout))
     end
     out, ticks
@@ -635,7 +702,11 @@ function main_sc(args)
     o = parse_cli_sc(args)
     pot = FMD.loadpotential(o.pot)
     mkpath(o.out)
-    rbcells = o.period > 0 ? ordered_rb(o.n, o.period) : choose_rb(o.n, o.x, o.seed)
+    rbcells = o.order == "rocksalt" ? rocksalt_rb(o.n) : o.period > 0 ? ordered_rb(o.n, o.period) : choose_rb(o.n, o.x, o.seed)
+    ts = rb_translations(o.n, rbcells)
+    P = length(ts) > 1 ? first(prim_projector(o.n, ts)) : nothing
+    P === nothing || @printf("Rb 配置の並進 %d 個 → 基本セル %d 単位胞 (%d 原子，%d 分枝) の分散も出す\n",
+                             length(ts), o.n^3 ÷ length(ts), 5o.n^3 ÷ length(ts), 15o.n^3 ÷ length(ts))
     species = species_list(o.n, rbcells)
     nrb = length(rbcells)
     @printf("%d×%d×%d，Rb %d / A サイト %d (x = %.4f)，seed %d，Rb のセル (n1,n2,n3): %s\n", o.n, o.n, o.n, nrb, o.n^3,
@@ -644,14 +715,14 @@ function main_sc(args)
         dir = joinpath(o.out, ph); mkpath(dir)
         println("== ", ph, " (", PHASES[ph].name, ")"); flush(stdout)
         jls = joinpath(dir, "fc.jls")
-        meta = (; n = o.n, x = o.x, seed = o.seed, period = o.period, rbcells, ref = abspath(o.ref), delta = o.delta, pot = abspath(o.pot),
+        meta = (; n = o.n, x = o.x, seed = o.seed, period = o.period, order = o.order, rbcells, ref = abspath(o.ref), delta = o.delta, pot = abspath(o.pot),
                 cell = read(joinpath(o.ref, ph, "cell.txt"), String))                    # 参照の単位胞そのもの (再計算されたら検出)
         fc = if ph in o.reuse && isfile(jls)
             println("  ", jls, " を再利用")
             fc = deserialize(jls)
             haskey(fc, :meta) || error("$jls has no metadata (made by an older version); recompute without --reuse")
-            for k in (:n, :x, :seed, :period, :rbcells, :ref, :delta, :pot, :cell)
-                get(fc.meta, k, k == :period ? 0 : nothing) == getfield(meta, k) || error("--reuse: $jls was made with a different $k" * (k == :cell ? " (cell.txt changed)" : " ($(getfield(fc.meta, k)) ≠ $(getfield(meta, k)))"))
+            for k in (:n, :x, :seed, :period, :order, :rbcells, :ref, :delta, :pot, :cell)
+                get(fc.meta, k, k == :period ? 0 : k == :order ? "" : nothing) == getfield(meta, k) || error("--reuse: $jls was made with a different $k" * (k == :cell ? " (cell.txt changed)" : " ($(getfield(fc.meta, k)) ≠ $(getfield(meta, k)))"))
             end
             fc
         else
@@ -675,22 +746,34 @@ function main_sc(args)
                               fc.F0max, join((@sprintf("%+.4f", v) for v in fc.stress), " ")))
         for path in o.paths
             println("  アンフォールド ", path); flush(stdout)
-            res, ticks = unfold_path(fcd, img, path, o.dens, latp_bohr)
+            res, ticks = unfold_path(fcd, img, path, o.dens, latp_bohr; P)
             open(joinpath(dir, "unfolded_$(PATHFILE[path]).tsv"), "w") do io
                 println(io, "# unfolded 0 K harmonic phonons along $path; q = (h,k,l) in 2π/a (pseudocubic); f in THz (negative = imaginary); W = weight on q (sum over modes = 15); only W > 1e-3")
                 println(io, "iq\tx\th\tk\tl\tf\tW")
-                for (k, (x, h, f, W)) in enumerate(res), mm in eachindex(f)
+                for (k, (x, h, f, W, _)) in enumerate(res), mm in eachindex(f)
                     W[mm] > 1e-3 && @printf(io, "%d\t%.6f\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\n", k, x, h..., f[mm], W[mm])
+                end
+            end
+            if P !== nothing
+                nb = size(P, 2)
+                open(joinpath(dir, "prim_$(PATHFILE[path]).tsv"), "w") do io
+                    println(io, "# 0 K harmonic phonons of the $(5o.n^3 ÷ length(ts))-atom primitive cell of the Rb ordering ($nb branches, no weights) along $path; q = (h,k,l) in 2π/a (pseudocubic); f in THz (negative = imaginary), ascending")
+                    println(io, "iq\tx\th\tk\tl\t" * join(("f$b" for b in 1:nb), "\t"))
+                    for (k, (x, h, _, _, fp)) in enumerate(res)
+                        @printf(io, "%d\t%.6f\t%.4f\t%.4f\t%.4f\t%s\n", k, x, h..., join((@sprintf("%.4f", v) for v in fp), "\t"))
+                    end
                 end
             end
             # 高対称点: 重み > 0.3 の最も低いモード
             for (tx, lab) in ticks
                 k = findfirst(r -> abs(r[1] - tx) < 1e-9, res)
-                x, h, f, W = res[k]
+                x, h, f, W, fp = res[k]
                 idx = filter(mm -> W[mm] > 0.3, sortperm(f))
                 push!(lines, @sprintf("%s %-4s (%s): 重み > 0.3 の低い 4 モード %s", PATHFILE[path], lab == "G" ? "Γ" : lab,
                                       join((@sprintf("%.3g", v) for v in h), ","),
                                       join((@sprintf("%.2f(W=%.2f)", f[mm], W[mm]) for mm in idx[1:min(4, end)]), " ")))
+                isempty(fp) || push!(lines, @sprintf("%s %-4s 基本セル %d 分枝の低い 6 本 %s", PATHFILE[path], lab == "G" ? "Γ" : lab,
+                                                     length(fp), join((@sprintf("%.2f", v) for v in fp[1:6]), " ")))
             end
         end
         # モードごとの k の広がり (スーパーセルの Γ = 基本セルの (0..n−1)³/n の k 点すべて)．非解析項は擬立方晶 x 方向

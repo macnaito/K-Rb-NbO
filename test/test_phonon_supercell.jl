@@ -115,6 +115,44 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         @test fb.Z ≈ ff.Z && fb.einf ≈ ff.einf
     end
 
+    @testset "基本セルの分散 (prim_projector): 純結晶なら 5 原子版と一致" begin
+        ts = rb_translations(2, Int[]); @test length(ts) == 8
+        P, reps = prim_projector(2, ts); @test size(P) == (120, 15) && reps == [0]
+        @test P' * P ≈ I
+        Lp = lw.fsc.L ./ 2
+        for h in ([0.17, 0.31, -0.08], [0.5, 0.5, 0.5], [0.3, 0.3, 0.0])
+            q = qcart(Lp, h)
+            D = sc_dynmat(lw.gsc, lw.imgsc, q)
+            λ = eigvals(Hermitian(P' * D * P)); fp = @. sign(λ) * sqrt(abs(λ)) * THZ
+            @test maximum(abs, fp .- dynmat(lw.g5, lw.img5, q, q; mode = "gonze")) < 3e-3
+        end
+    end
+
+    @testset "rocksalt (x = 1/2): 並進 4 個，10 原子 30 分枝，D(q) の固有値の一部，R は Γ に折り返る" begin
+        @test rocksalt_rb(2) == [0, 3, 5, 6]
+        ts = rb_translations(2, rocksalt_rb(2)); @test sort(ts) == sort([(0, 0, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)])
+        @test length(rb_translations(2, [4])) == 1
+        ref = joinpath(TMP, "ref_rs"); mkpath(joinpath(ref, "cubic")); touch(joinpath(ref, "cubic", "cell.txt"))
+        ors = parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--order", "rocksalt"])
+        @test ors.x == 0.5 && ors.order == "rocksalt" && endswith(ors.out, "Rb0.500_n2_rocksalt")
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "3", "--order", "rocksalt"])
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--order", "layer"])
+        P, reps = prim_projector(2, ts); @test size(P) == (120, 30) && length(reps) == 2
+        drs = joinpath(TMP, "rocksalt"); mkpath(drs)
+        xyz = joinpath(drs, "structure.xyz")
+        write_xyz(xyz, 2 .* LOWSYM_L, species_list(2, rocksalt_rb(2)), ideal_positions(LOWSYM_L, LOWSYM_F, 2))
+        fr = sc_force_constants(xyz, O2, POT, drs); gr = sc_gonze_split(fr); ir = sc_images(fr.R, fr.L)
+        Lp = fr.L ./ 2
+        prim(h) = (D = sc_dynmat(gr, ir, qcart(Lp, h)); A = P' * D * P; λ = eigvals(Hermitian((A + A') / 2)); @. sign(λ) * sqrt(abs(λ)) * THZ)
+        for h in ([0.17, 0.31, -0.08], [0.5, 0.0, 0.0], [0.3, 0.3, 0.0])
+            D = sc_dynmat(gr, ir, qcart(Lp, h)); λs = eigvals(Hermitian((D + D') / 2)); fs = @. sign(λs) * sqrt(abs(λs)) * THZ
+            fp = prim(h)
+            @test length(fp) == 30 && all(v -> minimum(abs.(fs .- v)) < 1e-4, fp)
+        end
+        @test prim([0.5, 0.5, 0.5]) ≈ prim([0.0, 0.0, 0.0]) atol = 1e-4       # (½,½,½) は rocksalt の逆格子ベクトル
+        @test prim([0.13, 0.4, -0.2]) ≈ prim([0.63, 0.9, 0.3]) atol = 1e-4
+    end
+
     # ---- Rb を 1 個 (8 個中) 置いた立方晶 (理想位置)
     sp = species_list(2, [4])                                            # id 21 = セル 4 の A サイト
     dcub = joinpath(TMP, "rbcubic"); mkpath(dcub)
