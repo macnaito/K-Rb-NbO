@@ -104,6 +104,8 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         ref = joinpath(TMP, "ref_period"); mkpath(joinpath(ref, "cubic")); touch(joinpath(ref, "cubic", "cell.txt"))
         o4 = parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "4", "--period", "2"])
         @test o4.x == 0.125 && o4.period == 2
+        @test parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "4", "--period", "2", "--x", "0.125"]).x == 0.125
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "4", "--period", "2", "--x", "0.01"])  # 明示した --x と矛盾
         @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "6", "--period", "4"])
         # period 1 (全 A サイトが Rb) なら単位胞の 5 原子だけ動かす．対称性の低い構造で全原子版と比べる
         dp = joinpath(TMP, "period"); mkpath(dp)
@@ -135,6 +137,9 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         ref = joinpath(TMP, "ref_rs"); mkpath(joinpath(ref, "cubic")); touch(joinpath(ref, "cubic", "cell.txt"))
         ors = parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--order", "rocksalt"])
         @test ors.x == 0.5 && ors.order == "rocksalt" && endswith(ors.out, "Rb0.500_n2_rocksalt")
+        @test parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--order", "rocksalt", "--x", "0.5"]).x == 0.5
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--order", "rocksalt", "--x", "0.125"])
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--order", "rocksalt", "--period", "2"])
         @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "3", "--order", "rocksalt"])
         @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--order", "layer"])
         P, reps = prim_projector(2, ts); @test size(P) == (120, 30) && length(reps) == 2
@@ -151,6 +156,32 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         end
         @test prim([0.5, 0.5, 0.5]) ≈ prim([0.0, 0.0, 0.0]) atol = 1e-4       # (½,½,½) は rocksalt の逆格子ベクトル
         @test prim([0.13, 0.4, -0.2]) ≈ prim([0.63, 0.9, 0.3]) atol = 1e-4
+        # 構造が並進で不変でなければ (Φ を平均してはいけない) エラー
+        R1 = copy(fr.R); R1[7, 2] += 1e-3
+        @test_throws ErrorException sc_translation_perms(xyz, R1, fr.L, 2)
+    end
+
+    @testset "rocksalt n = 4: 2×2×2 ブロックから埋めた Φ を (1,1,0) 型の並進でも平均 → P'DP は厳密に D(q) の固有値の一部" begin
+        n = 4; rb = rocksalt_rb(n); ts = rb_translations(n, rb)
+        @test length(ts) == 32                                           # (1,1,0) 型を含む (2×2×2 の倍数だけなら 8)
+        d4 = joinpath(TMP, "rocksalt4"); mkpath(d4)
+        xyz = joinpath(d4, "structure.xyz")
+        write_xyz(xyz, n .* LOWSYM_L, species_list(n, rb), ideal_positions(LOWSYM_L, LOWSYM_F, n))
+        f4 = sc_force_constants(xyz, (; n, delta = 0.01, order = "rocksalt"), POT, d4)
+        perms = sc_translation_perms(xyz, f4.R, f4.L, n); @test length(perms) == 32
+        @test f4.tviol > 1e-10 * maximum(abs, f4.Φ)                      # 平均の前は破れている (ブロックの有限変位のノイズ，~4e-7 相対)
+        @test sc_translation_violation(f4.Φ, perms) < 1e-12 * maximum(abs, f4.Φ)
+        @test maximum(maximum(abs, f4.Z[p[3:3:end] .÷ 3, :, :] .- f4.Z) for p in perms) < 1e-12
+        g4 = sc_gonze_split(f4); i4 = sc_images(f4.R, f4.L)
+        P, reps = prim_projector(n, ts); @test size(P) == (960, 30) && length(reps) == 2
+        Lp = f4.L ./ n
+        for h in ([0.17, 0.31, -0.08], [0.5, 0.0, 0.0], [0.3, 0.3, 0.0], [0.25, 0.0, 0.25])
+            D = sc_dynmat(g4, i4, qcart(Lp, h))
+            A = P' * D * P
+            @test maximum(abs, D * P .- P * A) < 1e-10 * maximum(abs, D)  # P の張る部分空間は D(q) で不変
+            λs = eigvals(Hermitian((D + D') / 2)); λp = eigvals(Hermitian((A + A') / 2))
+            @test all(v -> minimum(abs.(λs .- v)) < 1e-10 * maximum(abs, λs), λp)
+        end
     end
 
     # ---- Rb を 1 個 (8 個中) 置いた立方晶 (理想位置)
@@ -359,6 +390,8 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         main_sc(["--ref", ref, "--n", "2", "--x", "0.125", "--phases", "cubic", "--dens", "6", "--out", out, "--reuse", "cubic"])
         @test_throws ErrorException main_sc(["--ref", ref, "--n", "2", "--x", "0.125", "--seed", "2", "--phases", "cubic",
                                              "--dens", "6", "--out", out, "--reuse", "cubic"])
+        @test_throws ErrorException main_sc(["--ref", ref, "--n", "2", "--x", "0.125", "--phases", "cubic",   # fc.jls が無い
+                                             "--dens", "6", "--out", joinpath(TMP, "sc_none"), "--reuse", "cubic"])
         png = joinpath(out, "rhombo.png")
         run(`python3 phonon/plot_unfolded.py $out --phase rhombo --path aniso -o $png`)
         @test filesize(png) > 0

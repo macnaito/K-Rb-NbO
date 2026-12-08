@@ -1,14 +1,17 @@
 # 0 K 調和フォノン — A サイトをランダムに Rb で置換した (K₁₋ₓRbₓ)NbO₃ スーパーセル (全原子の有限変位法) と，
 # 擬立方晶の基本セルの q へアンフォールドした分散．
 #
-#   julia -t 8 --project=env_mac phonon/phonon_supercell.jl --ref output_result/harmonic_0K_Rb0.00_n10
+#   (Mac では --project=env_mac．env_mac は ../FMD.jl を使い，MPI を同梱の MPICH_jll にした Mac 用環境)
+#   julia -t 8 --project=<FMD の入った環境> phonon/phonon_supercell.jl --ref output_result/harmonic_0K_Rb0.00_n10
 #         [--x 0.01] [--n 6] [--seed 1] [--phases cubic,tetra,ortho,rhombo] [--delta 0.01]
 #         [--paths G-X-Mxy-G-Y-Myz-G-R] [--dens 40] [--out output_result/harmonic_sc_Rb0.01_n6_seed1] [--reuse tetra,...]
-#         [--period 0]     (m > 0: Rb を m×m×m ブロックごとに 1 個 (セル n1,n2,n3 がすべて m の倍数) の規則配列にする．x = 1/m³．
+#         [--period 0]     (m > 0: Rb を m×m×m ブロックごとに 1 個 (セル n1,n2,n3 がすべて m の倍数) の規則配列にする．x = 1/m³
+#                           (--x は省くか，Rb の数が同じになる値だけ．--order も同じ)．
 #                           力の定数はブロック内の 5m³ 原子だけを動かし，残りは m 周期の並進で埋める (力の計算が (n/m)³ 分の 1))
 #         [--order rocksalt] (x = 1/2 の規則配列: セル (n1,n2,n3) の n1+n2+n3 が偶数の A サイトを Rb ([111] 方向に K/Rb が交互)．
 #                           全相の点群を保ち，基本セルは 2 単位胞 (fcc 格子 (0,1,1),(1,0,1),(1,1,0)，10 原子)．n は偶数．
-#                           n > 2 では --period 2 と同じく 2×2×2 ブロックの 40 原子だけを動かし，残りは並進で埋める)
+#                           n > 2 では --period 2 と同じく 2×2×2 ブロックの 40 原子だけを動かし，残りは並進で埋める．
+#                           Φ と Z* は配置の並進群 ((1,1,0) 型も含む) で平均するので，prim_<path>.tsv は厳密に基本セルの分散)
 #         [--farmax 0.5]   (緩和の診断で Rb から遠い原子の変位比がこれを超えたら止める．n ≤ 2 では全原子が Rb の近傍なので 1 などに)
 #
 # phonon_harmonic.jl は「すべての単位胞が等価」を使って単位胞 0 の 5 原子だけを動かすが，Rb を置くと並進対称性が
@@ -24,7 +27,8 @@
 #        セル: 相の対称性が許すひずみ (cubic 等方，tetra a=b と c，ortho a と b=c と yz，rhombo a=b=c と角度) だけを，
 #              残った応力から Broyden 法で更新する．応力が消えるまで (原子緩和 ↔ セル更新) を繰り返す．
 #      対称性を保ったまま崩れる不安定モードは止められないので，Rb から遠い原子の変位 (局所的な歪みなら小さい) を出して確認する．
-#   3. 全原子の有限変位 → 力の定数 Φ (3N×3N)．対称化と音響総和則．linear_response! で ε∞ と原子ごとの Z*．
+#   3. 全原子の有限変位 → 力の定数 Φ (3N×3N)．Rb 配置を自分に移すセルの並進 (純結晶ならすべて) で Φ と Z* を平均，
+#      対称化と音響総和則．linear_response! で ε∞ と原子ごとの Z*．
 #   4. 経路上の各 q で，スーパーセルの動的行列 D(K = q) を作って対角化し，各モードを基本セルの q に射影した重み
 #        W_m(q) = (1/N_cell) Σ_κα |Σ_l e^{iq·δ_lκ} e_m(lκα)|²   (Σ_m W_m(q) = 15，純結晶なら q の 15 本だけが W = 1)
 #      を付ける (アンフォールディング．δ = 理想位置からの緩和変位．射影の位相は理想位置で取る: Boykin & Klimeck,
@@ -47,22 +51,32 @@ function parse_cli_sc(args)
     o = Dict{String,String}("x" => "0.01", "n" => "6", "seed" => "1", "phases" => "cubic,tetra,ortho,rhombo",
                             "delta" => "0.01", "paths" => "G-X-Mxy-G-Y-Myz-G-R", "dens" => "40",
                             "out" => "", "farmax" => "0.5", "period" => "0", "order" => "", "pot" => joinpath(@__DIR__, "..", "data", "ACEP.jld2"), "ref" => "", "reuse" => "")
-    i = 1
+    i = 1; given = Set{String}()
     while i <= length(args)
         k = replace(args[i], "--" => ""); haskey(o, k) || error("unknown option $(args[i])")
         i < length(args) || error("option $(args[i]) needs a value")
-        o[k] = args[i+1]; i += 2
+        o[k] = args[i+1]; push!(given, k); i += 2
     end
     x = parse(Float64, o["x"]); n = parse(Int, o["n"]); seed = parse(Int, o["seed"]); period = parse(Int, o["period"])
     period < 0 && error("--period must be ≥ 0")
-    period > 0 && (n % period == 0 || error("--period $period must divide --n $n"); x = 1 / period^3)
     order = o["order"]
     order in ("", "rocksalt") || error("--order must be rocksalt")
-    if order == "rocksalt"
-        period == 0 || error("--order and --period are exclusive")
+    order == "rocksalt" && period != 0 && error("--order and --period are exclusive")
+    # 規則配列では x は配置で決まる．--x を明示したなら Rb の数が配置と同じでなければエラー (黙って上書きしない)
+    xo = if period > 0
+        n % period == 0 || error("--period $period must divide --n $n")
+        1 / period^3
+    elseif order == "rocksalt"
         iseven(n) || error("--order rocksalt needs an even --n")
-        x = 0.5
+        0.5
+    else
+        x
     end
+    if "x" in given && round(Int, x * n^3) != round(Int, xo * n^3)
+        error("--x $x gives $(round(Int, x * n^3)) Rb in $(n)³ A sites, but " *
+              (period > 0 ? "--period $period" : "--order $order") * " puts $(round(Int, xo * n^3)) (x = $xo); omit --x")
+    end
+    x = xo
     r = (; x, n, seed, period, order, phases = split(o["phases"], ","),
          delta = parse(Float64, o["delta"]), paths = split(o["paths"], ","), dens = parse(Int, o["dens"]),
          out = isempty(o["out"]) ? (order == "rocksalt" ? @sprintf("output_result/harmonic_sc_Rb0.500_n%d_rocksalt", n) : period > 0 ? @sprintf("output_result/harmonic_sc_Rb%.3f_n%d_ordered%d", x, n, period) :
@@ -398,6 +412,11 @@ function sc_force_constants(xyz, o, pot, dir)
         end
     end
     R = pos0 * L                                        # 参照位置 (Bohr, id 順)
+    # Rb 配置を自分に移すセルの並進 ts (純結晶ならすべて) で Φ を平均: Φ ← (1/|ts|) Σ_t Φ[T(i), T(j)]．
+    # 埋めた並進 (m 周期) 以外 (rocksalt の (1,1,0) 型など) でも D(q) が並進と可換になり，基本セルの分散 P'DP が厳密になる
+    perms = sc_translation_perms(xyz, R, L, o.n)
+    tviol = sc_translation_violation(Φ, perms)
+    length(perms) > 1 && (Φ .= sum(Φ[p, p] for p in perms) ./ length(perms))
     asr = maximum(abs, [sum(Φ[3(i-1)+α, β:3:end]) for i in 1:N, α in 1:3, β in 1:3])
     for _ in 1:3                                        # 対称化と音響総和則を交互に
         Φ .= (Φ .+ Φ') ./ 2
@@ -407,7 +426,8 @@ function sc_force_constants(xyz, o, pot, dir)
     end
     Φ .= (Φ .+ Φ') ./ 2
     asr1 = maximum(abs, [sum(Φ[3(i-1)+α, β:3:end]) for i in 1:N, α in 1:3, β in 1:3])
-    @printf("  有限変位 %d 回 (%.0f s)，音響総和則の破れ max|ΣΦ| 補正前 %.2e → 補正後 %.2e Ha/Bohr²\n", 6nd, time() - t, asr, asr1); flush(stdout)
+    @printf("  有限変位 %d 回 (%.0f s)，並進 %d 個で平均 (破れ max|Φ[T,T] − Φ| %.2e Ha/Bohr²)，音響総和則の破れ max|ΣΦ| 補正前 %.2e → 補正後 %.2e Ha/Bohr²\n",
+            6nd, time() - t, length(perms), tviol, asr, asr1); flush(stdout)
 
     # ε∞ と原子ごとの Z*
     at = readatoms(xyz, pot)
@@ -424,15 +444,37 @@ function sc_force_constants(xyz, o, pot, dir)
         Z[:, α, :] .= byid(at, Matrix{Float64}(Array(at.arrays[k])))
     end
     for α in 1:3, β in 1:3; Z[:, α, β] .-= mean(Z[:, α, β]); end   # 総和則 (電荷中性)
-    (; Φ, masses, R, L, Z, einf, n = o.n, F0max = maximum(abs, F0) * UNITS[:eV] / BOHR, stress = σ)
+    ap = [p[3:3:end] .÷ 3 for p in perms]               # 原子の置換
+    Z .= sum(Z[a, :, :] for a in ap) ./ length(ap)       # Z* も並進で平均 (双極子項も並進と可換に)
+    (; Φ, masses, R, L, Z, einf, n = o.n, F0max = maximum(abs, F0) * UNITS[:eV] / BOHR, stress = σ, tviol)
 end
+
+# 構造 xyz (write_xyz の出力，id 順) の Rb 配置を自分に移すセルの並進 t ごとに，自由度の置換 p (Φ[p, p] = Φ[T(i), T(j)])．
+# 位置 R (Bohr) も t で自分に移ること (緩和は配置の対称操作で拘束してある) を確かめる．移らなければ平均は誤りなのでエラー
+function sc_translation_perms(xyz, R, L, n)
+    N = 5n^3
+    sp = [split(l)[1] for l in readlines(xyz)[3:end] if !isempty(strip(l))]
+    length(sp) == N || error("sc_translation_perms: $xyz has $(length(sp)) atoms, expected $N")
+    rbcells = [c for c in 0:n^3-1 if sp[5c+1] == "Rb"]
+    sp == species_list(n, rbcells) || error("sc_translation_perms: $xyz is not in the id order of species_list (A, Nb, O1, O2, O3 per cell)")
+    mi = mic(L)
+    map(rb_translations(n, rbcells)) do t
+        tm = translate_map(n, t); tc = vec(collect(t)' * L) ./ n
+        dev = maximum(norm(mi(R[tm[j], :] .- R[j, :] .- tc)) for j in 1:N)
+        dev < 1e-6 || error("sc_translation_perms: the structure is not invariant under the Rb-ordering translation $t " *
+                            "(max deviation $(dev) Bohr); averaging Φ over it would be wrong")
+        [3(tm[j] - 1) + β for j in 1:N for β in 1:3]
+    end
+end
+sc_translation_violation(Φ, perms) = maximum(maximum(abs, view(Φ, p, p) .- Φ) for p in perms)
 
 # ----------------------------------------------------------------------------- アンフォールド分散
 # 各原子対の最小像 (同距離の像は等分)．d0 = 折り返した差ベクトル，shifts = 同距離の像の格子ずれ (最大 8)
-# どの像が「同距離」かは，実際の位置ではなく理想立方晶の位置 (id = 5c + κ のセル c と BASIS_FRAC) で決める．
+# どの像が「同距離」かは，実際の位置ではなく理想位置 (id = 5c + κ のセル c と BASIS_FRAC の理想分率座標を実際の格子 L に
+# 乗せたもの．セルの形は実際のまま) で決める．
 # 実際の位置で決めると，緩和 (Rb のまわり，極性変位) でわずかにずれた半周期の対が片方の像だけに割り振られ，
 # 小さいスーパーセル (n = 2 では多くの対がちょうど半周期) で高対称点の間に偽の不安定分枝が出る．
-# 理想位置 (デカルト, R と同じ単位)．各原子の実際の位置にいちばん近い，理想立方晶の位置 (スーパーセルの格子並進ぶんを合わせる)
+# 理想位置 (デカルト, R と同じ単位)．各原子の実際の位置にいちばん近い，理想分率座標 × 実際の格子 L の位置 (スーパーセルの格子並進ぶんを合わせる)
 function sc_ideal(R, L)
     N = size(R, 1); n = round(Int, cbrt(N ÷ 5)); 5n^3 == N || error("sc_ideal: N = $N is not 5n³")
     Fid = reduce(vcat, [((BASIS_FRAC[κ, :] .+ [c...]) ./ n)' for c in cellindex(n) for κ in 1:5])
@@ -717,7 +759,8 @@ function main_sc(args)
         jls = joinpath(dir, "fc.jls")
         meta = (; n = o.n, x = o.x, seed = o.seed, period = o.period, order = o.order, rbcells, ref = abspath(o.ref), delta = o.delta, pot = abspath(o.pot),
                 cell = read(joinpath(o.ref, ph, "cell.txt"), String))                    # 参照の単位胞そのもの (再計算されたら検出)
-        fc = if ph in o.reuse && isfile(jls)
+        ph in o.reuse && !isfile(jls) && error("--reuse $ph: $jls not found (drop $ph from --reuse to compute it)")
+        fc = if ph in o.reuse
             println("  ", jls, " を再利用")
             fc = deserialize(jls)
             haskey(fc, :meta) || error("$jls has no metadata (made by an older version); recompute without --reuse")
