@@ -162,6 +162,56 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         @test_throws ErrorException sc_translation_perms(xyz, R1, fr.L, 2)
     end
 
+    @testset "bcc (x = 1/4): Rb は (0,0,0) と (1,1,1)，並進 2 個，20 原子 60 分枝，M は Γ に折り返る" begin
+        @test bcc_rb(2) == [0, 7]
+        @test length(bcc_rb(4)) == 16 && all(c -> (a = cellindex(4)[c+1]; iseven(a[1] - a[2]) && iseven(a[2] - a[3])), bcc_rb(4))
+        ts = rb_translations(2, bcc_rb(2)); @test sort(ts) == sort([(0, 0, 0), (1, 1, 1)])
+        ref = joinpath(TMP, "ref_bcc"); mkpath(joinpath(ref, "cubic")); touch(joinpath(ref, "cubic", "cell.txt"))
+        ob = parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--order", "bcc"])
+        @test ob.x == 0.25 && ob.order == "bcc" && endswith(ob.out, "Rb0.250_n2_bcc")
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--order", "bcc", "--x", "0.5"])
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "3", "--order", "bcc"])
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--order", "bcc", "--period", "2"])
+        P, _ = prim_projector(2, ts); @test size(P) == (120, 60)
+        db = joinpath(TMP, "bcc"); mkpath(db)
+        xyz = joinpath(db, "structure.xyz")
+        write_xyz(xyz, 2 .* LOWSYM_L, species_list(2, bcc_rb(2)), ideal_positions(LOWSYM_L, LOWSYM_F, 2))
+        fb = sc_force_constants(xyz, O2, POT, db); gb = sc_gonze_split(fb); ib = sc_images(fb.R, fb.L)
+        Lp = fb.L ./ 2
+        prim(h) = (D = sc_dynmat(gb, ib, qcart(Lp, h)); A = P' * D * P; λ = eigvals(Hermitian((A + A') / 2)); @. sign(λ) * sqrt(abs(λ)) * THZ)
+        h = [0.17, 0.31, -0.08]
+        D = sc_dynmat(gb, ib, qcart(Lp, h)); λs = eigvals(Hermitian((D + D') / 2)); fs = @. sign(λs) * sqrt(abs(λs)) * THZ
+        @test all(v -> minimum(abs.(fs .- v)) < 1e-4, prim(h))
+        @test prim([0.5, 0.5, 0.0]) ≈ prim([0.0, 0.0, 0.0]) atol = 1e-4       # (½,½,0) は bcc 配列の逆格子ベクトル
+        @test prim([0.13, 0.4, -0.2]) ≈ prim([0.63, 0.4, 0.3]) atol = 1e-4    # (½,0,½) も
+    end
+
+    @testset "--block: 2×2×2 ブロックの Rb のセルを指定 (x = 3/8: 000,110,011 は Rb のない fcc 点 101 のまわりで全点群を保つ)" begin
+        @test parse_block("000,110,011") == [(0, 0, 0), (1, 1, 0), (0, 1, 1)]
+        @test_throws ErrorException parse_block("002")
+        @test_throws ErrorException parse_block("000,000")
+        @test parse_block(" 000, 110 ") == [(0, 0, 0), (1, 1, 0)]           # 空白は無視
+        @test_throws ErrorException parse_block("00a")                       # 自前のエラー (ArgumentError でなく)
+        @test block_rb(4, parse_block("000,111")) == bcc_rb(4)
+        @test block_rb(4, parse_block("000,110,101,011")) == rocksalt_rb(4)
+        ref = joinpath(TMP, "ref_block"); mkpath(joinpath(ref, "cubic")); touch(joinpath(ref, "cubic", "cell.txt"))
+        ob = parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "6", "--block", "011,000,110"])
+        @test ob.x == 0.375 && ob.order == "block000-011-110" && endswith(ob.out, "Rb0.375_n6_block000-011-110")
+        @test order_rb(6, ob.order) == block_rb(6, [(0, 0, 0), (1, 1, 0), (0, 1, 1)])
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "2", "--block", "000", "--order", "bcc"])
+        @test_throws ErrorException parse_cli_sc(["--ref", ref, "--phases", "cubic", "--n", "3", "--block", "000"])
+        rb = order_rb(2, ob.order); sp = species_list(2, rb)
+        Lc = Matrix(4.0I, 3, 3); cart = ideal_positions(Lc, BASIS_FRAC, 2)
+        for ph in ("cubic", "tetra", "ortho")
+            @test length(unique(first.(config_ops(ph, 2 .* Lc, cart, sp)))) == length(site_ops(ph))
+        end
+        @test length(rb_translations(2, rb)) == 1
+        # 点群を破る配置 (000,110 は cubic の O_h を保たない) は重い計算の前に check_phase_symmetry で止まる
+        sp2 = species_list(2, order_rb(2, "block000-110"))
+        @test_throws ErrorException check_phase_symmetry("cubic", 2 .* Lc, cart, sp2)
+        @test length(check_phase_symmetry("rhombo", 2 .* Lc, cart, sp2)) > 0   # rhombo は判定しない
+    end
+
     @testset "rocksalt n = 4: 2×2×2 ブロックから埋めた Φ を (1,1,0) 型の並進でも平均 → P'DP は厳密に D(q) の固有値の一部" begin
         n = 4; rb = rocksalt_rb(n); ts = rb_translations(n, rb)
         @test length(ts) == 32                                           # (1,1,0) 型を含む (2×2×2 の倍数だけなら 8)

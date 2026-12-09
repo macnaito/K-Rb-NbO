@@ -12,6 +12,12 @@
 #                           全相の点群を保ち，基本セルは 2 単位胞 (fcc 格子 (0,1,1),(1,0,1),(1,1,0)，10 原子)．n は偶数．
 #                           n > 2 では --period 2 と同じく 2×2×2 ブロックの 40 原子だけを動かし，残りは並進で埋める．
 #                           Φ と Z* は配置の並進群 ((1,1,0) 型も含む) で平均するので，prim_<path>.tsv は厳密に基本セルの分散)
+#         [--order bcc]      (x = 1/4 の規則配列: セル (n1,n2,n3) がすべて同じ偶奇の A サイトを Rb (2×2×2 ブロックの (0,0,0) と (1,1,1)．
+#                           Rb は 2a の bcc 格子)．全相の点群を保ち，基本セルは 4 単位胞 (格子 (1,1,1),(1,1,-1),(2,0,0) など，20 原子)．
+#                           n は偶数．n > 2 では rocksalt と同じく 2×2×2 ブロックだけを動かし，残りは並進で埋める)
+#         [--block 000,110,011] (2×2×2 ブロックの中の Rb のセル (n1n2n3 を 0/1 で) を指定した 2 周期の規則配列．x = 個数/8．
+#                           内部では order = "block000-110-011" として扱う (n は偶数，n > 2 ではブロックだけを動かす)．
+#                           鞍点相 (cubic, tetra, ortho) では配置が相の点群を保たないとエラー)
 #         [--farmax 0.5]   (緩和の診断で Rb から遠い原子の変位比がこれを超えたら止める．n ≤ 2 では全原子が Rb の近傍なので 1 などに)
 #
 # phonon_harmonic.jl は「すべての単位胞が等価」を使って単位胞 0 の 5 原子だけを動かすが，Rb を置くと並進対称性が
@@ -50,7 +56,7 @@ using Serialization
 function parse_cli_sc(args)
     o = Dict{String,String}("x" => "0.01", "n" => "6", "seed" => "1", "phases" => "cubic,tetra,ortho,rhombo",
                             "delta" => "0.01", "paths" => "G-X-Mxy-G-Y-Myz-G-R", "dens" => "40",
-                            "out" => "", "farmax" => "0.5", "period" => "0", "order" => "", "pot" => joinpath(@__DIR__, "..", "data", "ACEP.jld2"), "ref" => "", "reuse" => "")
+                            "out" => "", "farmax" => "0.5", "period" => "0", "order" => "", "block" => "", "pot" => joinpath(@__DIR__, "..", "data", "ACEP.jld2"), "ref" => "", "reuse" => "")
     i = 1; given = Set{String}()
     while i <= length(args)
         k = replace(args[i], "--" => ""); haskey(o, k) || error("unknown option $(args[i])")
@@ -60,15 +66,19 @@ function parse_cli_sc(args)
     x = parse(Float64, o["x"]); n = parse(Int, o["n"]); seed = parse(Int, o["seed"]); period = parse(Int, o["period"])
     period < 0 && error("--period must be ≥ 0")
     order = o["order"]
-    order in ("", "rocksalt") || error("--order must be rocksalt")
-    order == "rocksalt" && period != 0 && error("--order and --period are exclusive")
+    order in ("", "rocksalt", "bcc") || error("--order must be rocksalt or bcc")
+    if !isempty(o["block"])
+        order == "" || error("--order and --block are exclusive")
+        order = "block" * join(sort(parse_block(o["block"])) .|> (c -> join(c)), "-")
+    end
+    order != "" && period != 0 && error("--order and --period are exclusive")
     # 規則配列では x は配置で決まる．--x を明示したなら Rb の数が配置と同じでなければエラー (黙って上書きしない)
     xo = if period > 0
         n % period == 0 || error("--period $period must divide --n $n")
         1 / period^3
-    elseif order == "rocksalt"
-        iseven(n) || error("--order rocksalt needs an even --n")
-        0.5
+    elseif order != ""
+        iseven(n) || error("--order $order needs an even --n")
+        order == "rocksalt" ? 0.5 : order == "bcc" ? 0.25 : length(parse_block(order[6:end])) / 8
     else
         x
     end
@@ -79,7 +89,7 @@ function parse_cli_sc(args)
     x = xo
     r = (; x, n, seed, period, order, phases = split(o["phases"], ","),
          delta = parse(Float64, o["delta"]), paths = split(o["paths"], ","), dens = parse(Int, o["dens"]),
-         out = isempty(o["out"]) ? (order == "rocksalt" ? @sprintf("output_result/harmonic_sc_Rb0.500_n%d_rocksalt", n) : period > 0 ? @sprintf("output_result/harmonic_sc_Rb%.3f_n%d_ordered%d", x, n, period) :
+         out = isempty(o["out"]) ? (order != "" ? @sprintf("output_result/harmonic_sc_Rb%.3f_n%d_%s", xo, n, order) : period > 0 ? @sprintf("output_result/harmonic_sc_Rb%.3f_n%d_ordered%d", x, n, period) :
                                 @sprintf("output_result/harmonic_sc_Rb%.2f_n%d_seed%d", x, n, seed)) : o["out"],
          farmax = parse(Float64, o["farmax"]), pot = o["pot"], ref = o["ref"], reuse = filter(!isempty, split(o["reuse"], ",")))
     isempty(r.ref) && error("--ref <dir> is required (a phonon_harmonic.jl output with <phase>/cell.txt)")
@@ -103,6 +113,21 @@ cellindex(n) = [(n1, n2, n3) for n3 in 0:n-1 for n2 in 0:n-1 for n1 in 0:n-1]
 ordered_rb(n, m) = [c - 1 for (c, (a, b, d)) in enumerate(cellindex(n)) if a % m == 0 && b % m == 0 && d % m == 0]
 # rocksalt 型 (x = 1/2): n1 + n2 + n3 が偶数のセルを Rb に
 rocksalt_rb(n) = [c - 1 for (c, (a, b, d)) in enumerate(cellindex(n)) if iseven(a + b + d)]
+# bcc 型 (x = 1/4): n1, n2, n3 の偶奇がそろったセル (2×2×2 ブロックの (0,0,0) と (1,1,1)) を Rb に
+bcc_rb(n) = [c - 1 for (c, (a, b, d)) in enumerate(cellindex(n)) if iseven(a - b) && iseven(b - d)]
+order_rb(n, order) = order == "rocksalt" ? rocksalt_rb(n) : order == "bcc" ? bcc_rb(n) :
+                     startswith(order, "block") ? block_rb(n, parse_block(order[6:end])) : error("unknown order '$order'")
+# --block: "000,110,011" (または内部表記 "000-110-011") → [(0,0,0), (1,1,0), (0,1,1)]
+function parse_block(str)
+    toks = [strip(c) for c in split(str, r"[,-]") if !isempty(strip(c))]
+    isempty(toks) && error("--block: no cells given")
+    all(c -> occursin(r"^[01]{3}$", c), toks) || error("--block: each cell is three digits 0/1 (e.g. 000,110,011), got '$str'")
+    cs = [Tuple(parse.(Int, collect(c))) for c in toks]
+    allunique(cs) || error("--block: repeated cell in '$str'")
+    cs
+end
+# 2×2×2 ブロックの中の指定セル (n1,n2,n3 の偶奇) を Rb に
+block_rb(n, cells) = [c - 1 for (c, (a, b, d)) in enumerate(cellindex(n)) if (a % 2, b % 2, d % 2) in cells]
 # Rb 配置を自分に移すセルの並進 t (0..n−1)³ (純結晶ならすべて)．個数 = n³ / (基本セルの単位胞の数)
 function rb_translations(n, rbcells)
     ci = cellindex(n); S = Set(ci[c+1] for c in rbcells)
@@ -315,6 +340,26 @@ function relax_diagnostics(L, frac0, frac1, species, ops)
     (; umax, symviol, far)
 end
 
+# 鞍点相 (cubic, tetra, ortho) は，配置が相の点群をすべて保つときだけ拘束で崩れを防げる．保たなければエラー
+function check_phase_symmetry(ph, L, cart, species)
+    ops = config_ops(ph, L, cart, species)
+    nS = length(unique(first.(ops)))
+    if ph != "rhombo" && nS < length(site_ops(ph))
+        error("[$ph] この Rb 配置は相の点群 ($(length(site_ops(ph))) 個) のうち $nS 個しか保たないので，鞍点相の崩れを" *
+              "対称性で防げない．相の点群を保つ配置 (--order rocksalt/bcc，--period，対称な --block など) を選ぶか，" *
+              "--phases から $ph を外すこと")
+    end
+    ops
+end
+# 全相の点群チェックを重い計算の前にまとめて行う (相の順番によって途中で止まらないように)
+function check_all_phases(o, species)
+    "Rb" in species || return
+    for ph in o.phases
+        latp, frac = symmetrize_cell(ph, read_cell(joinpath(o.ref, ph, "cell.txt"))...)
+        check_phase_symmetry(ph, o.n .* latp, ideal_positions(latp, frac, o.n), species)
+    end
+end
+
 function reference_structure(ph, o, pot, species, dir)
     latp, frac = symmetrize_cell(ph, read_cell(joinpath(o.ref, ph, "cell.txt"))...)
     L = o.n .* latp; cart = ideal_positions(latp, frac, o.n)
@@ -325,13 +370,7 @@ function reference_structure(ph, o, pot, species, dir)
         return xyz, (; nops = 0, outer = 0, steps = 0, umax = 0.0, symviol = 0.0, far = 0.0, dE = 0.0,
                      abc0 = norm.(eachrow(latp)), abc = norm.(eachrow(latp)), σpure = fill(NaN, 6))
     end
-    # 鞍点相 (cubic, tetra, ortho) は，配置が相の点群をすべて保つときだけ拘束で崩れを防げる
-    ops = config_ops(ph, L, cart, species)
-    nS = length(unique(first.(ops)))
-    if ph != "rhombo" && nS < length(site_ops(ph))
-        error("[$ph] この Rb 配置は相の点群 ($(length(site_ops(ph))) 個) のうち $nS 個しか保たないので，鞍点相の崩れを" *
-              "対称性で防げない．相の点群を保つ配置 (例: Rb 2 個を半周期ずらす) を選ぶこと")
-    end
+    ops = check_phase_symmetry(ph, L, cart, species)
     # 目標の応力: 同じ n・PME の純結晶 (PME の精度によるずれを差し引き，セルの変化を Rb の効果だけにする)
     xp = joinpath(dir, "pure.xyz"); write_xyz(xp, L, species_list(o.n, Int[]), cart)
     sp = setup_forces(xp, pot, dir; cgtol = 1e-7)
@@ -376,7 +415,7 @@ function sc_force_constants(xyz, o, pot, dir)
     Φ = zeros(3N, 3N)                                   # Φ[3(i−1)+α, 3(j−1)+β] = ∂²E/∂u_iα∂u_jβ (Ha/Bohr²)
     t = time(); next = 0.05
     m = get(o, :period, 0)
-    m == 0 && get(o, :order, "") == "rocksalt" && o.n > 2 && (m = 2)   # rocksalt も 2×2×2 周期 (ブロックだけ動かす)
+    m == 0 && get(o, :order, "") != "" && o.n > 2 && (m = 2)   # rocksalt・bcc・block も 2×2×2 周期 (ブロックだけ動かす)
     # 動かす原子: 規則配列 (m > 0) ならブロック (セル n1,n2,n3 < m) の 5m³ 個だけ，そうでなければ全原子
     ci = cellindex(o.n)
     disp = m > 0 ? [j for j in 1:N if all(ci[(j-1)÷5+1] .< m)] : collect(1:N)
@@ -754,7 +793,7 @@ function main_sc(args)
     o = parse_cli_sc(args)
     pot = FMD.loadpotential(o.pot)
     mkpath(o.out)
-    rbcells = o.order == "rocksalt" ? rocksalt_rb(o.n) : o.period > 0 ? ordered_rb(o.n, o.period) : choose_rb(o.n, o.x, o.seed)
+    rbcells = o.order != "" ? order_rb(o.n, o.order) : o.period > 0 ? ordered_rb(o.n, o.period) : choose_rb(o.n, o.x, o.seed)
     ts = rb_translations(o.n, rbcells)
     P = length(ts) > 1 ? first(prim_projector(o.n, ts)) : nothing
     P === nothing || @printf("Rb 配置の並進 %d 個 → 基本セル %d 単位胞 (%d 原子，%d 分枝) の分散も出す\n",
@@ -763,6 +802,7 @@ function main_sc(args)
     nrb = length(rbcells)
     @printf("%d×%d×%d，Rb %d / A サイト %d (x = %.4f)，seed %d，Rb のセル (n1,n2,n3): %s\n", o.n, o.n, o.n, nrb, o.n^3,
             nrb / o.n^3, o.seed, join((string(cellindex(o.n)[c+1]) for c in rbcells), " ")); flush(stdout)
+    check_all_phases(o, species)
     for ph in o.phases
         dir = joinpath(o.out, ph); mkpath(dir)
         println("== ", ph, " (", PHASES[ph].name, ")"); flush(stdout)
