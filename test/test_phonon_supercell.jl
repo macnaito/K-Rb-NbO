@@ -190,6 +190,8 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
         @test parse_block("000,110,011") == [(0, 0, 0), (1, 1, 0), (0, 1, 1)]
         @test_throws ErrorException parse_block("002")
         @test_throws ErrorException parse_block("000,000")
+        @test parse_block(" 000, 110 ") == [(0, 0, 0), (1, 1, 0)]           # 空白は無視
+        @test_throws ErrorException parse_block("00a")                       # 自前のエラー (ArgumentError でなく)
         @test block_rb(4, parse_block("000,111")) == bcc_rb(4)
         @test block_rb(4, parse_block("000,110,101,011")) == rocksalt_rb(4)
         ref = joinpath(TMP, "ref_block"); mkpath(joinpath(ref, "cubic")); touch(joinpath(ref, "cubic", "cell.txt"))
@@ -204,6 +206,10 @@ const LOWSYM_F = BASIS_FRAC .+ 0.003 .* [0 0 0; 1.0 2.3 1.4; -0.7 0.4 -1.1; 0.5 
             @test length(unique(first.(config_ops(ph, 2 .* Lc, cart, sp)))) == length(site_ops(ph))
         end
         @test length(rb_translations(2, rb)) == 1
+        # 点群を破る配置 (000,110 は cubic の O_h を保たない) は重い計算の前に check_phase_symmetry で止まる
+        sp2 = species_list(2, order_rb(2, "block000-110"))
+        @test_throws ErrorException check_phase_symmetry("cubic", 2 .* Lc, cart, sp2)
+        @test length(check_phase_symmetry("rhombo", 2 .* Lc, cart, sp2)) > 0   # rhombo は判定しない
     end
 
     @testset "rocksalt n = 4: 2×2×2 ブロックから埋めた Φ を (1,1,0) 型の並進でも平均 → P'DP は厳密に D(q) の固有値の一部" begin

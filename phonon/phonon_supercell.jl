@@ -69,7 +69,7 @@ function parse_cli_sc(args)
     order in ("", "rocksalt", "bcc") || error("--order must be rocksalt or bcc")
     if !isempty(o["block"])
         order == "" || error("--order and --block are exclusive")
-        order = "block" * join(sort(unique(parse_block(o["block"]))) .|> (c -> join(c)), "-")
+        order = "block" * join(sort(parse_block(o["block"])) .|> (c -> join(c)), "-")
     end
     order != "" && period != 0 && error("--order and --period are exclusive")
     # 規則配列では x は配置で決まる．--x を明示したなら Rb の数が配置と同じでなければエラー (黙って上書きしない)
@@ -119,9 +119,10 @@ order_rb(n, order) = order == "rocksalt" ? rocksalt_rb(n) : order == "bcc" ? bcc
                      startswith(order, "block") ? block_rb(n, parse_block(order[6:end])) : error("unknown order '$order'")
 # --block: "000,110,011" (または内部表記 "000-110-011") → [(0,0,0), (1,1,0), (0,1,1)]
 function parse_block(str)
-    cs = [Tuple(parse.(Int, collect(c))) for c in split(str, r"[,-]") if !isempty(c)]
-    isempty(cs) && error("--block: no cells given")
-    all(c -> length(c) == 3 && all(in((0, 1)), c), cs) || error("--block: each cell is three digits 0/1 (e.g. 000,110,011), got '$str'")
+    toks = [strip(c) for c in split(str, r"[,-]") if !isempty(strip(c))]
+    isempty(toks) && error("--block: no cells given")
+    all(c -> occursin(r"^[01]{3}$", c), toks) || error("--block: each cell is three digits 0/1 (e.g. 000,110,011), got '$str'")
+    cs = [Tuple(parse.(Int, collect(c))) for c in toks]
     allunique(cs) || error("--block: repeated cell in '$str'")
     cs
 end
@@ -339,6 +340,26 @@ function relax_diagnostics(L, frac0, frac1, species, ops)
     (; umax, symviol, far)
 end
 
+# 鞍点相 (cubic, tetra, ortho) は，配置が相の点群をすべて保つときだけ拘束で崩れを防げる．保たなければエラー
+function check_phase_symmetry(ph, L, cart, species)
+    ops = config_ops(ph, L, cart, species)
+    nS = length(unique(first.(ops)))
+    if ph != "rhombo" && nS < length(site_ops(ph))
+        error("[$ph] この Rb 配置は相の点群 ($(length(site_ops(ph))) 個) のうち $nS 個しか保たないので，鞍点相の崩れを" *
+              "対称性で防げない．相の点群を保つ配置 (--order rocksalt/bcc，--period，対称な --block など) を選ぶか，" *
+              "--phases から $ph を外すこと")
+    end
+    ops
+end
+# 全相の点群チェックを重い計算の前にまとめて行う (相の順番によって途中で止まらないように)
+function check_all_phases(o, species)
+    "Rb" in species || return
+    for ph in o.phases
+        latp, frac = symmetrize_cell(ph, read_cell(joinpath(o.ref, ph, "cell.txt"))...)
+        check_phase_symmetry(ph, o.n .* latp, ideal_positions(latp, frac, o.n), species)
+    end
+end
+
 function reference_structure(ph, o, pot, species, dir)
     latp, frac = symmetrize_cell(ph, read_cell(joinpath(o.ref, ph, "cell.txt"))...)
     L = o.n .* latp; cart = ideal_positions(latp, frac, o.n)
@@ -349,13 +370,7 @@ function reference_structure(ph, o, pot, species, dir)
         return xyz, (; nops = 0, outer = 0, steps = 0, umax = 0.0, symviol = 0.0, far = 0.0, dE = 0.0,
                      abc0 = norm.(eachrow(latp)), abc = norm.(eachrow(latp)), σpure = fill(NaN, 6))
     end
-    # 鞍点相 (cubic, tetra, ortho) は，配置が相の点群をすべて保つときだけ拘束で崩れを防げる
-    ops = config_ops(ph, L, cart, species)
-    nS = length(unique(first.(ops)))
-    if ph != "rhombo" && nS < length(site_ops(ph))
-        error("[$ph] この Rb 配置は相の点群 ($(length(site_ops(ph))) 個) のうち $nS 個しか保たないので，鞍点相の崩れを" *
-              "対称性で防げない．相の点群を保つ配置 (例: Rb 2 個を半周期ずらす) を選ぶこと")
-    end
+    ops = check_phase_symmetry(ph, L, cart, species)
     # 目標の応力: 同じ n・PME の純結晶 (PME の精度によるずれを差し引き，セルの変化を Rb の効果だけにする)
     xp = joinpath(dir, "pure.xyz"); write_xyz(xp, L, species_list(o.n, Int[]), cart)
     sp = setup_forces(xp, pot, dir; cgtol = 1e-7)
@@ -400,7 +415,7 @@ function sc_force_constants(xyz, o, pot, dir)
     Φ = zeros(3N, 3N)                                   # Φ[3(i−1)+α, 3(j−1)+β] = ∂²E/∂u_iα∂u_jβ (Ha/Bohr²)
     t = time(); next = 0.05
     m = get(o, :period, 0)
-    m == 0 && get(o, :order, "") != "" && o.n > 2 && (m = 2)   # rocksalt・bcc も 2×2×2 周期 (ブロックだけ動かす)
+    m == 0 && get(o, :order, "") != "" && o.n > 2 && (m = 2)   # rocksalt・bcc・block も 2×2×2 周期 (ブロックだけ動かす)
     # 動かす原子: 規則配列 (m > 0) ならブロック (セル n1,n2,n3 < m) の 5m³ 個だけ，そうでなければ全原子
     ci = cellindex(o.n)
     disp = m > 0 ? [j for j in 1:N if all(ci[(j-1)÷5+1] .< m)] : collect(1:N)
@@ -787,6 +802,7 @@ function main_sc(args)
     nrb = length(rbcells)
     @printf("%d×%d×%d，Rb %d / A サイト %d (x = %.4f)，seed %d，Rb のセル (n1,n2,n3): %s\n", o.n, o.n, o.n, nrb, o.n^3,
             nrb / o.n^3, o.seed, join((string(cellindex(o.n)[c+1]) for c in rbcells), " ")); flush(stdout)
+    check_all_phases(o, species)
     for ph in o.phases
         dir = joinpath(o.out, ph); mkpath(dir)
         println("== ", ph, " (", PHASES[ph].name, ")"); flush(stdout)
