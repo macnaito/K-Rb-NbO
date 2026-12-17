@@ -7,7 +7,7 @@
 #         [--relax-only true]   ← 4 相の初期構造と 0 K 緩和構造だけ作って終わる (力の定数・分散は計算しない)
 #
 # 構造だけ欲しいとき:
-#   julia --project=<FMD の入った環境> phonon/phonon_harmonic.jl --relax-only true --out output_result/structures_0K_Rb0.00
+#   julia --project=<FMD の入った環境> phonon/phonon_harmonic.jl --relax-only true --out output_result/harmonic_0K_Rb0.00_n6/structures_n2   (n6 の結果フォルダの中に置く)
 #
 # 手順 (相ごと):
 #   1. n×n×n スーパーセルを作り，分極方向へ少しずらした初期構造から FIRE で 0 K 緩和 (原子 + セル, 応力 0)．
