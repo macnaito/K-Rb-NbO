@@ -1,0 +1,47 @@
+Rb cells: [(0, 0, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)]
+== cubic
+  output_result/structures_0K_Rb0.00_n2/cubic/cell.txt を再利用
+  [cubic] 拘束つき緩和: 対称操作 192 個，セル更新 4 回，FIRE 0 ステップ (2 s)，ΔE = -0.0757 eV
+  [cubic] 擬立方晶 a,b,c 3.98402 3.98402 3.98402 → 4.00694 4.00694 4.00694 Å，応力 (GPa) -0.0077 -0.0077 -0.0077 +0.0000 +0.0000 +0.0000 (目標 = 純結晶 -0.0076 -0.0076 -0.0076 +0.0000 +0.0000 +0.0000)
+  [cubic] 変位の最大 0.0000 Å，Rb から遠い 20% の原子での比 0.000，対称性の破れ 0.0e+00 Å
+[cubic] 11 s  ops 192 outer 4 steps 0 dE -0.0757 eV  abc 3.98402 3.98402 3.98402 -> 4.00694 4.00694 4.00694  umax 0.0000 far 0.000 symviol 0.0e+00
+== tetra
+  output_result/structures_0K_Rb0.00_n2/tetra/cell.txt を再利用
+  [tetra] 拘束つき緩和: 対称操作 32 個，セル更新 6 回，FIRE 352 ステップ (19 s)，ΔE = -0.1008 eV
+  [tetra] 擬立方晶 a,b,c 3.96946 3.96946 4.06084 → 3.98386 3.98386 4.12713 Å，応力 (GPa) -0.0058 -0.0058 -0.0057 +0.0000 +0.0000 -0.0000 (目標 = 純結晶 -0.0048 -0.0048 -0.0039 -0.0000 -0.0000 +0.0000)
+  [tetra] 変位の最大 0.0289 Å，Rb から遠い 20% の原子での比 0.671，対称性の破れ 3.7e-15 Å
+[tetra] 19 s  ops 32 outer 6 steps 352 dE -0.1008 eV  abc 3.96946 3.96946 4.06084 -> 3.98386 3.98386 4.12713  umax 0.0289 far 0.671 symviol 3.7e-15
+== ortho
+  output_result/structures_0K_Rb0.00_n2/ortho/cell.txt を再利用
+  [ortho] 拘束つき緩和: 対称操作 16 個，セル更新 8 回，FIRE 311 ステップ (17 s)，ΔE = -0.1105 eV
+  [ortho] 擬立方晶 a,b,c 3.96357 4.02193 4.02193 → 3.97550 4.06409 4.06409 Å，応力 (GPa) -0.0009 -0.0034 -0.0034 +0.0003 -0.0000 -0.0000 (目標 = 純結晶 -0.0009 -0.0043 -0.0043 +0.0004 -0.0000 +0.0000)
+  [ortho] 変位の最大 0.0182 Å，Rb から遠い 20% の原子での比 0.909，対称性の破れ 6.4e-16 Å
+[ortho] 18 s  ops 16 outer 8 steps 311 dE -0.1105 eV  abc 3.96357 4.02193 4.02193 -> 3.97550 4.06409 4.06409  umax 0.0182 far 0.909 symviol 6.4e-16
+== rhombo
+  output_result/structures_0K_Rb0.00_n2/rhombo/cell.txt を再利用
+  [rhombo] 拘束つき緩和: 対称操作 24 個，セル更新 4 回，FIRE 196 ステップ (11 s)，ΔE = -0.0974 eV
+  [rhombo] 擬立方晶 a,b,c 4.00293 4.00293 4.00293 → 4.03341 4.03341 4.03341 Å，応力 (GPa) +0.0006 +0.0006 +0.0006 +0.0000 +0.0000 +0.0000 (目標 = 純結晶 +0.0012 +0.0012 +0.0012 -0.0001 -0.0001 -0.0001)
+  [rhombo] 変位の最大 0.0159 Å，Rb から遠い 20% の原子での比 0.876，対称性の破れ 2.5e-15 Å
+[rhombo] 11 s  ops 24 outer 4 steps 196 dE -0.0974 eV  abc 4.00293 4.00293 4.00293 -> 4.03341 4.03341 4.03341  umax 0.0159 far 0.876 symviol 2.5e-15
+[ Info: phonon: Ewald α = 0.1613 (auto), PME grid (16, 16, 16); estimated RMS force error 0.000394 Ha/Bohr (real 0.000154, reciprocal 0.000363) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+[ Info: phonon: Ewald α = 0.1604 (auto), PME grid (16, 16, 16); estimated RMS force error 0.000397 Ha/Bohr (real 0.000171, reciprocal 0.000358) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+┌ Warning: [tetra] Rb から遠い原子もかなり動いた (比 0.671)
+└ @ Main ~/Desktop/KNbO/phonon/phonon_supercell.jl:393
+[ Info: phonon: Ewald α = 0.1604 (auto), PME grid (15, 16, 16); estimated RMS force error 0.00042 Ha/Bohr (real 0.000171, reciprocal 0.000384) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+┌ Warning: [ortho] Rb から遠い原子もかなり動いた (比 0.909)
+└ @ Main ~/Desktop/KNbO/phonon/phonon_supercell.jl:393
+[ Info: phonon: Ewald α = 0.1604 (auto), PME grid (16, 16, 16); estimated RMS force error 0.000396 Ha/Bohr (real 0.000171, reciprocal 0.000358) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+┌ Warning: [rhombo] Rb から遠い原子もかなり動いた (比 0.876)
+└ @ Main ~/Desktop/KNbO/phonon/phonon_supercell.jl:393

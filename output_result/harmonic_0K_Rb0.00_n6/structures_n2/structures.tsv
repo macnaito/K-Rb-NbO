@@ -1,0 +1,6 @@
+# 0 K relaxed KNbO3 unit cells (Å); E in eV per formula unit, dE relative to the lowest phase
+phase	a	b	c	volume	E	dE_meV
+cubic	3.984024	3.984024	3.984024	63.2362	-40.710838	29.42
+tetra	3.969459	3.969459	4.060844	63.9851	-40.733390	6.87
+ortho	3.963574	4.021930	4.021930	64.1142	-40.738653	1.60
+rhombo	4.002899	4.002538	4.003351	64.1404	-40.740258	0.00

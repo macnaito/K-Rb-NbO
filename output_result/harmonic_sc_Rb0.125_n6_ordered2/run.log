@@ -1,0 +1,162 @@
+Rb 配置の並進 27 個 → 基本セル 8 単位胞 (40 原子，120 分枝) の分散も出す
+6×6×6，Rb 27 / A サイト 216 (x = 0.1250)，seed 1，Rb のセル (n1,n2,n3): (0, 0, 0) (2, 0, 0) (4, 0, 0) (0, 2, 0) (2, 2, 0) (4, 2, 0) (0, 4, 0) (2, 4, 0) (4, 4, 0) (0, 0, 2) (2, 0, 2) (4, 0, 2) (0, 2, 2) (2, 2, 2) (4, 2, 2) (0, 4, 2) (2, 4, 2) (4, 4, 2) (0, 0, 4) (2, 0, 4) (4, 0, 4) (0, 2, 4) (2, 2, 4) (4, 2, 4) (0, 4, 4) (2, 4, 4) (4, 4, 4)
+== cubic (cubic Pm-3m)
+  output_result/structures_0K_Rb0.00_n2/cubic/cell.txt を再利用
+  [cubic] 拘束つき緩和: 対称操作 1296 個，セル更新 3 回，FIRE 71 ステップ (65 s)，ΔE = -0.1349 eV
+  [cubic] 擬立方晶 a,b,c 3.98402 3.98402 3.98402 → 3.98948 3.98948 3.98948 Å，応力 (GPa) -0.0167 -0.0167 -0.0167 -0.0000 -0.0000 +0.0000 (目標 = 純結晶 -0.0159 -0.0159 -0.0159 -0.0000 -0.0000 -0.0000)
+  [cubic] 変位の最大 0.0183 Å，Rb から遠い 20% の原子での比 0.349，対称性の破れ 4.6e-15 Å
+  参照構造の残留力 max|F| = 1.01e-03 eV/Å，応力 (GPa) -0.0167 -0.0167 -0.0167 +0.0000 +0.0000 +0.0000
+    有限変位   5%  (21 s 経過，残り約 404 s)
+    有限変位  10%  (49 s 経過，残り約 444 s)
+    有限変位  16%  (76 s 経過，残り約 404 s)
+    有限変位  20%  (97 s 経過，残り約 389 s)
+    有限変位  25%  (127 s 経過，残り約 380 s)
+    有限変位  30%  (147 s 経過，残り約 342 s)
+    有限変位  35%  (175 s 経過，残り約 326 s)
+    有限変位  40%  (202 s 経過，残り約 302 s)
+    有限変位  45%  (228 s 経過，残り約 279 s)
+    有限変位  50%  (257 s 経過，残り約 257 s)
+    有限変位  55%  (277 s 経過，残り約 226 s)
+    有限変位  60%  (307 s 経過，残り約 205 s)
+    有限変位  65%  (331 s 経過，残り約 178 s)
+    有限変位  71%  (358 s 経過，残り約 147 s)
+    有限変位  76%  (385 s 経過，残り約 123 s)
+    有限変位  81%  (406 s 経過，残り約 96 s)
+    有限変位  86%  (438 s 経過，残り約 72 s)
+    有限変位  91%  (456 s 経過，残り約 46 s)
+    有限変位  96%  (480 s 経過，残り約 21 s)
+  有限変位 240 回 (507 s)，並進 27 個で平均 (破れ max|Φ[T,T] − Φ| 0.00e+00 Ha/Bohr²)，音響総和則の破れ max|ΣΦ| 補正前 3.46e-05 → 補正後 4.43e-12 Ha/Bohr²
+  アンフォールド G-X-Mxy-G-Y-Myz-G-R
+    1 点目 35 s → 全 178 点で約 6184 s
+# cubic Pm-3m  6×6×6，Rb 27 / 216 (x = 0.1250)，seed 1
+# Rb のセル (n1,n2,n3): (0, 0, 0) (2, 0, 0) (4, 0, 0) (0, 2, 0) (2, 2, 0) (4, 2, 0) (0, 4, 0) (2, 4, 0) (4, 4, 0) (0, 0, 2) (2, 0, 2) (4, 0, 2) (0, 2, 2) (2, 2, 2) (4, 2, 2) (0, 4, 2) (2, 4, 2) (4, 4, 2) (0, 0, 4) (2, 0, 4) (4, 0, 4) (0, 2, 4) (2, 2, 4) (4, 2, 4) (0, 4, 4) (2, 4, 4) (4, 4, 4)
+# 拘束つき緩和: 対称操作 1296 個，セル更新 3 回，FIRE 71 ステップ，ΔE = -0.1349 eV；擬立方晶 a,b,c 3.98402 3.98402 3.98402 → 3.98948 3.98948 3.98948 Å
+# 変位の最大 0.0183 Å，Rb から遠い 20% の原子での比 0.349，対称性の破れ 4.6e-15 Å
+# 参照構造の残留力 max|F| = 1.01e-03 eV/Å ，応力 (GPa, xx yy zz yz xz xy) -0.0167 -0.0167 -0.0167 +0.0000 +0.0000 +0.0000
+aniso Γ    (0,0,0): 重み > 0.3 の低い 4 モード -6.03(W=1.00) -6.03(W=1.00) 0.00(W=0.99) 0.00(W=0.99)
+aniso Γ    基本セル 120 分枝の低い 6 本 -6.03 -6.03 -4.46 -4.46 -4.46 -4.36
+aniso X    (0.5,0,0): 重み > 0.3 の低い 4 モード -4.46(W=0.46) -4.46(W=0.37) -4.36(W=0.47) -4.36(W=0.49)
+aniso X    基本セル 120 分枝の低い 6 本 -6.03 -6.03 -4.46 -4.46 -4.46 -4.36
+aniso Mxy  (0.5,0.5,0): 重み > 0.3 の低い 4 モード -3.36(W=0.52) -3.22(W=0.33) 4.50(W=0.33) 4.65(W=0.36)
+aniso Mxy  基本セル 120 分枝の低い 6 本 -6.03 -6.03 -4.46 -4.46 -4.46 -4.36
+aniso Γ    (0,0,0): 重み > 0.3 の低い 4 モード -6.03(W=1.00) -6.03(W=1.00) -0.00(W=0.99) 0.00(W=0.99)
+aniso Γ    基本セル 120 分枝の低い 6 本 -6.03 -6.03 -4.46 -4.46 -4.46 -4.36
+aniso Y    (0,0.5,0): 重み > 0.3 の低い 4 モード -4.46(W=0.47) -4.36(W=0.50) -4.36(W=0.47) 4.20(W=0.49)
+aniso Y    基本セル 120 分枝の低い 6 本 -6.03 -6.03 -4.46 -4.46 -4.46 -4.36
+aniso Myz  (0,0.5,0.5): 重み > 0.3 の低い 4 モード -3.36(W=0.48) -3.22(W=0.33) 4.50(W=0.33) 4.65(W=0.35)
+aniso Myz  基本セル 120 分枝の低い 6 本 -6.03 -6.03 -4.46 -4.46 -4.46 -4.36
+aniso Γ    (0,0,0): 重み > 0.3 の低い 4 モード -6.03(W=1.00) -6.03(W=1.00) -0.00(W=0.99) 0.00(W=0.99)
+aniso Γ    基本セル 120 分枝の低い 6 本 -6.03 -6.03 -4.46 -4.46 -4.46 -4.36
+aniso R    (0.5,0.5,0.5): 重み > 0.3 の低い 4 モード 4.50(W=0.97) 4.50(W=0.97) 4.50(W=0.97) 5.16(W=0.78)
+aniso R    基本セル 120 分枝の低い 6 本 -6.03 -6.03 -4.46 -4.46 -4.46 -4.36
+k の広がり (スーパーセルの Γ，216 個の k): 和則 Σ_k W = 1.0000 ± 0.0000 (最小 1.0000)，k 空間の参加数 Nk 中央値 2.06，|k| の殻で Ns 中央値 1.19
+  f  -6.032 THz  Nk   1.00  Ns  1.00  k̄ 0.000 ± 0.015  最大 W 0.999 at (0,0,0)  pRb 0.0007
+  f  -6.032 THz  Nk   1.00  Ns  1.00  k̄ 0.000 ± 0.015  最大 W 0.999 at (0,0,0)  pRb 0.0007
+  f  -5.504 THz  Nk   1.01  Ns  1.01  k̄ 0.167 ± 0.013  最大 W 0.997 at (0.167,0,0)  pRb 0.0003
+  f  -5.504 THz  Nk   1.01  Ns  1.01  k̄ 0.167 ± 0.013  最大 W 0.997 at (0.167,0,0)  pRb 0.0003
+  f  -5.504 THz  Nk   1.01  Ns  1.01  k̄ 0.167 ± 0.013  最大 W 0.997 at (-0.167,0,0)  pRb 0.0003
+  f  -5.504 THz  Nk   1.01  Ns  1.01  k̄ 0.167 ± 0.013  最大 W 0.997 at (-0.167,0,0)  pRb 0.0003
+ε∞ (xx yy zz yz xz xy) 6.503 6.503 6.503 0.000 0.000 -0.000
+== tetra (tetra P4mm (P∥z))
+  output_result/structures_0K_Rb0.00_n2/tetra/cell.txt を再利用
+  [tetra] 拘束つき緩和: 対称操作 216 個，セル更新 7 回，FIRE 242 ステップ (184 s)，ΔE = -0.1671 eV
+  [tetra] 擬立方晶 a,b,c 3.96946 3.96946 4.06084 → 3.97321 3.97321 4.07475 Å，応力 (GPa) -0.0175 -0.0175 -0.0188 +0.0000 -0.0000 -0.0000 (目標 = 純結晶 -0.0175 -0.0175 -0.0194 +0.0000 +0.0000 +0.0000)
+  [tetra] 変位の最大 0.0253 Å，Rb から遠い 20% の原子での比 0.476，対称性の破れ 1.5e-15 Å
+  参照構造の残留力 max|F| = 9.90e-04 eV/Å，応力 (GPa) -0.0175 -0.0175 -0.0188 +0.0000 +0.0000 +0.0000
+    有限変位   5%  (17 s 経過，残り約 329 s)
+    有限変位  10%  (38 s 経過，残り約 346 s)
+    有限変位  16%  (60 s 経過，残り約 320 s)
+    有限変位  20%  (76 s 経過，残り約 303 s)
+    有限変位  25%  (94 s 経過，残り約 283 s)
+    有限変位  30%  (112 s 経過，残り約 260 s)
+    有限変位  35%  (128 s 経過，残り約 237 s)
+    有限変位  40%  (145 s 経過，残り約 218 s)
+    有限変位  45%  (165 s 経過，残り約 202 s)
+    有限変位  50%  (180 s 経過，残り約 180 s)
+    有限変位  55%  (194 s 経過，残り約 159 s)
+    有限変位  60%  (214 s 経過，残り約 143 s)
+    有限変位  65%  (232 s 経過，残り約 125 s)
+    有限変位  71%  (251 s 経過，残り約 103 s)
+    有限変位  76%  (269 s 経過，残り約 86 s)
+    有限変位  81%  (284 s 経過，残り約 67 s)
+    有限変位  86%  (304 s 経過，残り約 50 s)
+    有限変位  91%  (321 s 経過，残り約 32 s)
+    有限変位  96%  (337 s 経過，残り約 15 s)
+  有限変位 240 回 (350 s)，並進 27 個で平均 (破れ max|Φ[T,T] − Φ| 0.00e+00 Ha/Bohr²)，音響総和則の破れ max|ΣΦ| 補正前 3.14e-05 → 補正後 5.82e-07 Ha/Bohr²
+  アンフォールド G-X-Mxy-G-Y-Myz-G-R
+    1 点目 24 s → 全 178 点で約 4292 s
+# tetra P4mm (P∥z)  6×6×6，Rb 27 / 216 (x = 0.1250)，seed 1
+# Rb のセル (n1,n2,n3): (0, 0, 0) (2, 0, 0) (4, 0, 0) (0, 2, 0) (2, 2, 0) (4, 2, 0) (0, 4, 0) (2, 4, 0) (4, 4, 0) (0, 0, 2) (2, 0, 2) (4, 0, 2) (0, 2, 2) (2, 2, 2) (4, 2, 2) (0, 4, 2) (2, 4, 2) (4, 4, 2) (0, 0, 4) (2, 0, 4) (4, 0, 4) (0, 2, 4) (2, 2, 4) (4, 2, 4) (0, 4, 4) (2, 4, 4) (4, 4, 4)
+# 拘束つき緩和: 対称操作 216 個，セル更新 7 回，FIRE 242 ステップ，ΔE = -0.1671 eV；擬立方晶 a,b,c 3.96946 3.96946 4.06084 → 3.97321 3.97321 4.07475 Å
+# 変位の最大 0.0253 Å，Rb から遠い 20% の原子での比 0.476，対称性の破れ 1.5e-15 Å
+# 参照構造の残留力 max|F| = 9.90e-04 eV/Å ，応力 (GPa, xx yy zz yz xz xy) -0.0175 -0.0175 -0.0188 +0.0000 +0.0000 +0.0000
+aniso Γ    (0,0,0): 重み > 0.3 の低い 4 モード -3.47(W=1.00) -0.00(W=0.99) -0.00(W=0.99) -0.00(W=0.99)
+aniso Γ    基本セル 120 分枝の低い 6 本 -3.47 -2.22 -2.22 -1.34 -1.18 -1.04
+aniso X    (0.5,0,0): 重み > 0.3 の低い 4 モード -1.34(W=0.34) -1.04(W=0.42) 3.65(W=0.98) 4.71(W=0.46)
+aniso X    基本セル 120 分枝の低い 6 本 -3.47 -2.22 -2.22 -1.34 -1.18 -1.04
+aniso Mxy  (0.5,0.5,0): 重み > 0.3 の低い 4 モード 4.59(W=0.82) 4.59(W=0.42) 4.59(W=0.41) 4.72(W=0.59)
+aniso Mxy  基本セル 120 分枝の低い 6 本 -3.47 -2.22 -2.22 -1.34 -1.18 -1.04
+aniso Γ    (0,0,0): 重み > 0.3 の低い 4 モード -3.47(W=1.00) -0.00(W=0.99) -0.00(W=0.99) -0.00(W=0.99)
+aniso Γ    基本セル 120 分枝の低い 6 本 -3.47 -2.22 -2.22 -1.34 -1.18 -1.04
+aniso Y    (0,0.5,0): 重み > 0.3 の低い 4 モード -1.34(W=0.34) -1.04(W=0.42) 3.65(W=0.98) 4.71(W=0.46)
+aniso Y    基本セル 120 分枝の低い 6 本 -3.47 -2.22 -2.22 -1.34 -1.18 -1.04
+aniso Myz  (0,0.5,0.5): 重み > 0.3 の低い 4 モード -1.18(W=0.34) -1.00(W=0.42) 3.76(W=0.38) 3.77(W=0.30)
+aniso Myz  基本セル 120 分枝の低い 6 本 -3.47 -3.47 -2.22 -2.22 -1.34 -1.18
+aniso Γ    (0,0,0): 重み > 0.3 の低い 4 モード -3.47(W=1.00) -0.00(W=0.99) -0.00(W=0.99) -0.00(W=0.99)
+aniso Γ    基本セル 120 分枝の低い 6 本 -3.47 -2.22 -2.22 -1.34 -1.18 -1.04
+aniso R    (0.5,0.5,0.5): 重み > 0.3 の低い 4 モード 4.46(W=0.95) 4.47(W=0.81) 4.47(W=0.80) 4.86(W=0.49)
+aniso R    基本セル 120 分枝の低い 6 本 -3.47 -2.22 -2.22 -1.34 -1.18 -1.04
+k の広がり (スーパーセルの Γ，216 個の k): 和則 Σ_k W = 1.0000 ± 0.0000 (最小 1.0000)，k 空間の参加数 Nk 中央値 1.62，|k| の殻で Ns 中央値 1.17
+  f  -3.473 THz  Nk   1.00  Ns  1.00  k̄ 0.001 ± 0.026  最大 W 0.998 at (0,0,0)  pRb 0.0030
+  f  -3.000 THz  Nk   1.01  Ns  1.01  k̄ 0.167 ± 0.016  最大 W 0.997 at (0,0,0.167)  pRb 0.0009
+  f  -3.000 THz  Nk   1.01  Ns  1.01  k̄ 0.167 ± 0.016  最大 W 0.997 at (0,0,0.167)  pRb 0.0009
+  f  -3.000 THz  Nk   1.01  Ns  1.01  k̄ 0.167 ± 0.016  最大 W 0.997 at (0,0,-0.167)  pRb 0.0009
+  f  -3.000 THz  Nk   1.01  Ns  1.01  k̄ 0.167 ± 0.016  最大 W 0.997 at (0,0,-0.167)  pRb 0.0009
+  f  -2.487 THz  Nk   1.01  Ns  1.01  k̄ 0.168 ± 0.018  最大 W 0.997 at (0.167,0,0)  pRb 0.0000
+ε∞ (xx yy zz yz xz xy) 6.309 6.309 5.156 0.000 0.000 -0.000
+== ortho (ortho Amm2 (P∥[011]))
+[ Info: phonon: Ewald α = 0.1635 (auto), PME grid (48, 48, 48); estimated RMS force error 0.000304 Ha/Bohr (real 0.000124, reciprocal 0.000277) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+┌ Warning: [cubic] Rb から遠い原子もかなり動いた (比 0.349)
+└ @ Main ~/Desktop/KNbO/phonon/phonon_supercell.jl:354
+[ Info: phonon: Ewald α = 0.1635 (auto), PME grid (48, 48, 48); estimated RMS force error 0.000307 Ha/Bohr (real 0.000125, reciprocal 0.00028) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+[ Info: phonon: Ewald α = 0.1629 (auto), PME grid (48, 48, 48); estimated RMS force error 0.000306 Ha/Bohr (real 0.000132, reciprocal 0.000276) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+┌ Warning: [tetra] Rb から遠い原子もかなり動いた (比 0.476)
+└ @ Main ~/Desktop/KNbO/phonon/phonon_supercell.jl:354
+[ Info: phonon: Ewald α = 0.1629 (auto), PME grid (48, 48, 48); estimated RMS force error 0.000309 Ha/Bohr (real 0.000133, reciprocal 0.000279) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+[ Info: phonon: Ewald α = 0.1629 (auto), PME grid (45, 48, 48); estimated RMS force error 0.000325 Ha/Bohr (real 0.000132, reciprocal 0.000297) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+ERROR: LoadError: [ortho] Rb から遠い原子まで Rb のそばと同じくらい動いた (比 0.543)．対称性を保ったまま相が崩れた
+Stacktrace:
+ [1] error(s::String)
+   @ Base ./error.jl:44
+ [2] reference_structure(ph::SubString{String}, o::@NamedTuple{x::Float64, n::Int64, seed::Int64, period::Int64, order::String, phases::Vector{SubString{String}}, delta::Float64, paths::Vector{SubString{String}}, dens::Int64, out::String, farmax::Float64, pot::String, ref::String, reuse::Vector{SubString{String}}}, pot::@NamedTuple{qref::Float64, qc::Vector{Float64}, qs::Vector{Float64}, k2::Vector{Float64}, k4::Vector{Float64}, eta_c::Vector{Float64}, eta_s::Vector{Float64}, acep::FMD.Calculators.ACEParam{Float64, Vector{Float64}, Matrix{Float64}, Array{Float64, 3}, Array{Float64, 4}}, elements::Dict{String, Int64}, rc::Float64, nlh::FMD.Calculators.NLHParam{Float64, Array{Float64, 3}, Matrix{Float64}, Vector{Int64}}}, species::Vector{String}, dir::String)
+   @ Main ~/Desktop/KNbO/phonon/phonon_supercell.jl:353
+ [3] main_sc(args::Vector{String})
+   @ Main ~/Desktop/KNbO/phonon/phonon_supercell.jl:783
+ [4] top-level scope
+   @ ~/Desktop/KNbO/phonon/phonon_supercell.jl:858
+ [5] include(mod::Module, _path::String)
+   @ Base ./Base.jl:309
+ [6] exec_options(opts::Base.JLOptions)
+   @ Base ./client.jl:344
+ [7] _start()
+   @ Base ./client.jl:577
+in expression starting at /Users/hirokinaito/Desktop/KNbO/phonon/phonon_supercell.jl:858
+  output_result/structures_0K_Rb0.00_n2/ortho/cell.txt を再利用
+  [ortho] 拘束つき緩和: 対称操作 108 個，セル更新 5 回，FIRE 202 ステップ (161 s)，ΔE = -0.1649 eV
+  [ortho] 擬立方晶 a,b,c 3.96357 4.02193 4.02193 → 3.96698 4.03096 4.03096 Å，応力 (GPa) -0.0140 -0.0169 -0.0169 -0.0001 +0.0000 +0.0000 (目標 = 純結晶 -0.0144 -0.0188 -0.0188 -0.0001 -0.0000 +0.0000)
+  [ortho] 変位の最大 0.0234 Å，Rb から遠い 20% の原子での比 0.543，対称性の破れ 2.3e-15 Å

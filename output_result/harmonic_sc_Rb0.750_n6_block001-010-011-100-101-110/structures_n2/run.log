@@ -1,0 +1,41 @@
+Rb cells: [(1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1)]
+== cubic
+  output_result/structures_0K_Rb0.00_n2/cubic/cell.txt を再利用
+  [cubic] 拘束つき緩和: 対称操作 96 個，セル更新 4 回，FIRE 89 ステップ (4 s)，ΔE = -0.1468 eV
+  [cubic] 擬立方晶 a,b,c 3.98402 3.98402 3.98402 → 4.01625 4.01625 4.01625 Å，応力 (GPa) -0.0098 -0.0098 -0.0098 -0.0000 -0.0000 +0.0000 (目標 = 純結晶 -0.0076 -0.0076 -0.0076 +0.0000 +0.0000 +0.0000)
+  [cubic] 変位の最大 0.0122 Å，Rb から遠い 20% の原子での比 0.000，対称性の破れ 6.3e-16 Å
+[cubic] 13 s  ops 96 outer 4 steps 89 dE -0.1468 eV  abc 3.98402 3.98402 3.98402 -> 4.01625 4.01625 4.01625  umax 0.0122 far 0.000 symviol 6.3e-16
+== tetra
+  output_result/structures_0K_Rb0.00_n2/tetra/cell.txt を再利用
+  [tetra] 拘束つき緩和: 対称操作 16 個，セル更新 9 回，FIRE 578 ステップ (25 s)，ΔE = -0.2066 eV
+  [tetra] 擬立方晶 a,b,c 3.96946 3.96946 4.06084 → 3.98757 3.98757 4.17207 Å，応力 (GPa) -0.0061 -0.0061 -0.0029 +0.0000 -0.0000 +0.0000 (目標 = 純結晶 -0.0048 -0.0048 -0.0039 -0.0000 -0.0000 +0.0000)
+  [tetra] 変位の最大 0.0531 Å，Rb から遠い 20% の原子での比 0.500，対称性の破れ 4.2e-15 Å
+[tetra] 25 s  ops 16 outer 9 steps 578 dE -0.2066 eV  abc 3.96946 3.96946 4.06084 -> 3.98757 3.98757 4.17207  umax 0.0531 far 0.500 symviol 4.2e-15
+== ortho
+  output_result/structures_0K_Rb0.00_n2/ortho/cell.txt を再利用
+  [ortho] 拘束つき緩和: 対称操作 8 個，セル更新 8 回，FIRE 356 ステップ (18 s)，ΔE = -0.2166 eV
+  [ortho] 擬立方晶 a,b,c 3.96357 4.02193 4.02193 → 3.97938 4.08350 4.08350 Å，応力 (GPa) -0.0009 -0.0039 -0.0039 +0.0005 -0.0000 -0.0000 (目標 = 純結晶 -0.0009 -0.0043 -0.0043 +0.0004 -0.0000 +0.0000)
+  [ortho] 変位の最大 0.0301 Å，Rb から遠い 20% の原子での比 0.852，対称性の破れ 6.4e-16 Å
+[ortho] 19 s  ops 8 outer 8 steps 356 dE -0.2166 eV  abc 3.96357 4.02193 4.02193 -> 3.97938 4.08350 4.08350  umax 0.0301 far 0.852 symviol 6.4e-16
+== rhombo
+  output_result/structures_0K_Rb0.00_n2/rhombo/cell.txt を再利用
+  [rhombo] 拘束つき緩和: 対称操作 12 個，セル更新 6 回，FIRE 270 ステップ (14 s)，ΔE = -0.1992 eV
+  [rhombo] 擬立方晶 a,b,c 4.00293 4.00293 4.00293 → 4.04669 4.04669 4.04669 Å，応力 (GPa) +0.0001 +0.0001 +0.0001 +0.0000 +0.0000 +0.0000 (目標 = 純結晶 +0.0012 +0.0012 +0.0012 -0.0001 -0.0001 -0.0001)
+  [rhombo] 変位の最大 0.0225 Å，Rb から遠い 20% の原子での比 1.000，対称性の破れ 6.4e-16 Å
+[rhombo] 15 s  ops 12 outer 6 steps 270 dE -0.1992 eV  abc 4.00293 4.00293 4.00293 -> 4.04669 4.04669 4.04669  umax 0.0225 far 1.000 symviol 6.4e-16
+[ Info: phonon: Ewald α = 0.1613 (auto), PME grid (16, 16, 16); estimated RMS force error 0.000394 Ha/Bohr (real 0.000154, reciprocal 0.000363) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+[ Info: phonon: Ewald α = 0.1604 (auto), PME grid (16, 16, 16); estimated RMS force error 0.000397 Ha/Bohr (real 0.000171, reciprocal 0.000358) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+[ Info: phonon: Ewald α = 0.1604 (auto), PME grid (15, 16, 16); estimated RMS force error 0.00042 Ha/Bohr (real 0.000171, reciprocal 0.000384) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done
+[ Info: phonon: Ewald α = 0.1604 (auto), PME grid (16, 16, 16); estimated RMS force error 0.000396 Ha/Bohr (real 0.000171, reciprocal 0.000358) — homogeneous-system estimate: site RMS, safe-side on thermal crystals, blind to symmetric-lattice cancellation (Issue #211)
+[ Info: potential = core-shell + ACEParam + NLH baseline
+[ Info: Building neighbor list...
+[ Info: Done

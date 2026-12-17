@@ -1,0 +1,23 @@
+== cubic (cubic Pm-3m)
+[cubic] 緩和 収束 (13 s)
+[cubic] a = 3.9840, 3.9840, 3.9840 Å，体積 63.2362 Å³，E = -40.710838 eV/式量
+== tetra (tetra P4mm (P∥z))
+  [tetra] セル更新 1: 応力 (GPa) xx 2.2559 yy 2.2559 zz -1.6478 yz 0.0000
+  [tetra] セル更新 2: 応力 (GPa) xx 1.2844 yy 1.2844 zz -1.1159 yz 0.0000
+  [tetra] セル更新 3: 応力 (GPa) xx 0.5329 yy 0.5329 zz -0.5891 yz 0.0000
+  [tetra] セル更新 4: 応力 (GPa) xx -0.0141 yy -0.0141 zz -0.0677 yz 0.0000
+  [tetra] セル更新 5: 応力 (GPa) xx -0.0048 yy -0.0048 zz -0.0041 yz 0.0000
+[tetra] 緩和 収束 (セル更新 5 回, 22 s)
+[tetra] a = 3.9695, 3.9695, 4.0608 Å，体積 63.9851 Å³，E = -40.733390 eV/式量
+== ortho (ortho Amm2 (P∥[011]))
+  [ortho] セル更新 1: 応力 (GPa) xx 2.4249 yy -0.8446 zz -0.8446 yz -0.1822
+  [ortho] セル更新 2: 応力 (GPa) xx 0.9560 yy -0.6112 zz -0.6112 yz -0.1018
+  [ortho] セル更新 3: 応力 (GPa) xx -0.0198 yy -0.1742 zz -0.1742 yz -0.0011
+  [ortho] セル更新 4: 応力 (GPa) xx -0.0140 yy -0.0507 zz -0.0507 yz -0.0013
+  [ortho] セル更新 5: 応力 (GPa) xx -0.0008 yy -0.0044 zz -0.0044 yz 0.0004
+[ortho] 緩和 収束 (セル更新 5 回, 24 s)
+[ortho] a = 3.9636, 4.0219, 4.0219 Å，体積 64.1142 Å³，E = -40.738653 eV/式量
+== rhombo (rhombo R3m (P∥[111]))
+[rhombo] 緩和 収束 (14 s)
+[rhombo] a = 4.0029, 4.0025, 4.0034 Å，体積 64.1404 Å³，E = -40.740258 eV/式量
+wrote output_result/structures_0K_Rb0.00_n2/structures.tsv
